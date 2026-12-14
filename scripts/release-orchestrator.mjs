@@ -114,6 +114,21 @@ async function waitForApiReady(target, attempts = 6) {
   fail(`API Worker did not become ready after deployment: ${lastError instanceof Error ? lastError.message : lastError}`);
 }
 
+async function waitForFrontendReady(target, attempts = 6) {
+  let lastError;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      const response = await fetch(target.webUrl, { signal: AbortSignal.timeout(30_000) });
+      if (response.ok) return;
+      lastError = new Error(`Frontend returned HTTP ${response.status}`);
+    } catch (error) {
+      lastError = error;
+    }
+    if (attempt < attempts - 1) await new Promise((resolveDelay) => setTimeout(resolveDelay, 2 ** attempt * 1_000));
+  }
+  fail(`Frontend Worker did not become ready after deployment: ${lastError instanceof Error ? lastError.message : lastError}`);
+}
+
 async function maintenanceControl(target, action, input) {
   const secret = process.env.RELEASE_CONTROL_SECRET;
   if (!secret) fail("RELEASE_CONTROL_SECRET is required for the external maintenance gate");
@@ -306,6 +321,7 @@ async function main() {
       await maintenanceControl(target, "begin", { owner: releaseId });
       await maintenanceControl(target, "activate");
       run(process.execPath, ["scripts/deploy-cloudflare-build.mjs", "web", environment], { env: releaseEnv });
+      await waitForFrontendReady(target);
       await runSmokeTests(environment);
       await maintenanceControl(target, "open");
       console.log(JSON.stringify({ phase: "release-complete", mode: "bootstrap", environment, releaseId, migrationCount: afterRows.length, mobileReleaseSignal: "release-complete" }, null, 2));

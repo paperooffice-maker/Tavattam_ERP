@@ -24,6 +24,10 @@ function assertEqual(actual, expected, label) {
 
 if (!Object.hasOwn(targets, environment)) fail("--environment must be exactly dev or production");
 
+if (environment === "production") {
+  fail("production infrastructure is not provisioned; production verification and release are disabled until the production phases");
+}
+
 const target = targets[environment];
 const other = targets[environment === "dev" ? "production" : "dev"];
 assertEqual(branch, target.branch, `${environment} deployment branch`);
@@ -58,7 +62,17 @@ for (const foreign of [other.apiWorker, other.webUrl, other.apiUrl, other.databa
     fail(`${environment} configuration references ${other.label} resource ${foreign}`);
   }
 }
-if (/tavattam/i.test(serialized)) fail(`${environment} configuration references a legacy Tavattam resource`);
+const legacyResourceMarkers = [
+  "go2clients",
+  "g2c-construction-db",
+  "g2c-construction-assets",
+  "g2c-construction-backups",
+  "514f761e-f2b5-4fa7-a3a9-9f81684ab822",
+  "f7624b19-2395-48d7-963b-fee4d369e3e8",
+];
+if (legacyResourceMarkers.some((marker) => serialized.includes(marker))) {
+  fail(`${environment} configuration references a previous-account resource`);
+}
 
 if (targets.dev.databaseId === targets.production.databaseId) fail("testing and production D1 IDs must differ");
 if (targets.dev.sourceBucket === targets.production.sourceBucket) fail("testing and production R2 buckets must differ");

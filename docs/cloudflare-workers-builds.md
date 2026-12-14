@@ -8,7 +8,7 @@ Build command:
 npm run build:api && npm run build:web
 ```
 
-Deploy command for the `dev` production branch on `g2c-construction-api-dev`:
+Deploy command for the `dev` production branch on `tavattam-erp-api-dev`:
 
 ```text
 npm run release:dev

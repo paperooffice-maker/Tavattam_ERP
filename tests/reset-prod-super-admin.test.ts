@@ -37,11 +37,8 @@ describe("reset-prod-super-admin", () => {
     assert.throws(() => parseResetProdArgs(["g2c-construction-db-dev"]), /forbidden target/i);
   });
 
-  it("verifies production database ID and target is strictly g2c-construction-db", () => {
-    const target = assertProdDatabaseTarget();
-    assert.equal(target.databaseName, "g2c-construction-db");
-    assert.equal(target.databaseId, "f7624b19-2395-48d7-963b-fee4d369e3e8");
-    assert.equal(target.apiOrigin, "https://g2c-construction.go2clients.workers.dev");
+  it("keeps production administrator operations disabled until production is provisioned", () => {
+    assert.throws(() => assertProdDatabaseTarget(), /production infrastructure is not provisioned/i);
   });
 
   it("requires exact production confirmation phrase", () => {

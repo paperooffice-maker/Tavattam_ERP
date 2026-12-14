@@ -45,10 +45,10 @@ describe("reset-dev-super-admin", () => {
     assert.throws(() => parseResetDevArgs(["g2c-construction-db"]), /forbidden target/i);
   });
 
-  it("verifies dev database target is strictly g2c-construction-db-dev", () => {
+  it("verifies dev database target is strictly tavattam-erp-db-dev", () => {
     const target = assertDevDatabaseTarget();
-    assert.equal(target.databaseName, "g2c-construction-db-dev");
-    assert.equal(target.apiOrigin, "https://g2c-construction-dev.go2clients.workers.dev");
+    assert.equal(target.databaseName, "tavattam-erp-db-dev");
+    assert.equal(target.apiOrigin, "https://tavattam-erp-dev.paperooffice.workers.dev");
   });
 
   it("validates password policy and confirmation match using shared schema", () => {

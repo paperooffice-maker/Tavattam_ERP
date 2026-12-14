@@ -4,20 +4,20 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-export const ACCOUNT_SUBDOMAIN = "go2clients";
+export const ACCOUNT_SUBDOMAIN = "paperooffice";
 
 export const targets = Object.freeze({
   dev: Object.freeze({
     label: "testing",
     branch: "dev",
-    apiWorker: "g2c-construction-api-dev",
-    webWorker: "g2c-construction-dev",
-    apiUrl: `https://g2c-construction-api-dev.${ACCOUNT_SUBDOMAIN}.workers.dev`,
-    webUrl: `https://g2c-construction-dev.${ACCOUNT_SUBDOMAIN}.workers.dev`,
-    databaseName: "g2c-construction-db-dev",
-    databaseId: "514f761e-f2b5-4fa7-a3a9-9f81684ab822",
-    sourceBucket: "g2c-construction-assets-dev",
-    backupBucket: "g2c-construction-backups-dev",
+    apiWorker: "tavattam-erp-api-dev",
+    webWorker: "tavattam-erp-dev",
+    apiUrl: `https://tavattam-erp-api-dev.${ACCOUNT_SUBDOMAIN}.workers.dev`,
+    webUrl: `https://tavattam-erp-dev.${ACCOUNT_SUBDOMAIN}.workers.dev`,
+    databaseName: "tavattam-erp-db-dev",
+    databaseId: "32bd804e-2e62-42ea-ab28-6cbe4d701fea",
+    sourceBucket: "tavattam-erp-assets-dev",
+    backupBucket: "tavattam-erp-backups-dev",
     deployEnvironment: "testing",
     runtimeEnvironment: "development",
   }),

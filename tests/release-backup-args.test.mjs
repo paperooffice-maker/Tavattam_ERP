@@ -21,8 +21,8 @@ test("development dry-run selects the dev database and backup bucket", () => {
     mode: "dry-run",
     environment: "dev",
     branch: "dev",
-    database: "g2c-construction-db-dev",
-    backupBucket: "g2c-construction-backups-dev",
+    database: "tavattam-erp-db-dev",
+    backupBucket: "tavattam-erp-backups-dev",
     releaseId: plan.releaseId,
   });
 });

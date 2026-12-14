@@ -240,11 +240,11 @@ describe("Environment Isolation & Binding Verification", () => {
           webConfig.assets.run_worker_first.includes("/api/*"))
     ).toBe(true);
 
-    // Verify Testing environment (dev) calls only g2c-construction-api-dev
+    // Verify Testing environment (dev) calls only tavattam-erp-api-dev
     const devService = webConfig.env.dev.services.find((s: any) => s.binding === "API");
-    expect(webConfig.env.dev.name).toBe("g2c-construction-dev");
+    expect(webConfig.env.dev.name).toBe("tavattam-erp-dev");
     expect(devService).toBeDefined();
-    expect(devService.service).toBe("g2c-construction-api-dev");
+    expect(devService.service).toBe("tavattam-erp-api-dev");
 
     // Verify Production environment calls only g2c-construction-api
     const prodService = webConfig.env.production.services.find((s: any) => s.binding === "API");
@@ -267,12 +267,12 @@ describe("Environment Isolation & Binding Verification", () => {
 
     // Dev API Worker uses dev D1 and dev R2
     const devD1 = apiConfig.env.dev.d1_databases.find((d: any) => d.binding === "DB");
-    expect(apiConfig.env.dev.name).toBe("g2c-construction-api-dev");
-    expect(apiConfig.env.dev.vars.WEB_ORIGIN).toBe("https://g2c-construction-dev.go2clients.workers.dev");
-    expect(devD1.database_name).toBe("g2c-construction-db-dev");
-    expect(devD1.database_id).toBe("514f761e-f2b5-4fa7-a3a9-9f81684ab822");
+    expect(apiConfig.env.dev.name).toBe("tavattam-erp-api-dev");
+    expect(apiConfig.env.dev.vars.WEB_ORIGIN).toBe("https://tavattam-erp-dev.paperooffice.workers.dev");
+    expect(devD1.database_name).toBe("tavattam-erp-db-dev");
+    expect(devD1.database_id).toBe("32bd804e-2e62-42ea-ab28-6cbe4d701fea");
     const devR2 = apiConfig.env.dev.r2_buckets.find((r: any) => r.binding === "DOCUMENTS");
-    expect(devR2.bucket_name).toBe("g2c-construction-assets-dev");
+    expect(devR2.bucket_name).toBe("tavattam-erp-assets-dev");
 
     // Production API Worker uses live D1 and live R2
     const prodD1 = apiConfig.env.production.d1_databases.find((d: any) => d.binding === "DB");

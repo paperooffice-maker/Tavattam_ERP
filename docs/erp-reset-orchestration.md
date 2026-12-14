@@ -5,7 +5,7 @@ Safe Reset Data now runs through a Cloudflare Workflow named per environment:
 | Environment | Workflow | Binding | Worker |
 | --- | --- | --- | --- |
 | Local | `g2c-erp-reset-local` | `ERP_RESET_WORKFLOW` | `g2c-construction-api-local` |
-| Dev | `g2c-erp-reset-dev` | `ERP_RESET_WORKFLOW` | `g2c-construction-api-dev` |
+| Dev | `tavattam-erp-reset-dev` | `ERP_RESET_WORKFLOW` | `tavattam-erp-api-dev` |
 | Production | `g2c-erp-reset-production` | `ERP_RESET_WORKFLOW` | `g2c-construction-api` |
 
 The Workflow receives only the reset job ID. It invokes the existing

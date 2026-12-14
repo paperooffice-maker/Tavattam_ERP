@@ -82,6 +82,9 @@ export function parseResetSuperAdminArgs(argv: string[], environment: ResetEnvir
 }
 
 export function assertSuperAdminDatabaseTarget(environment: ResetEnvironment) {
+  if (environment === "production") {
+    throw new Error("Production infrastructure is not provisioned; production administrator operations are disabled until the production phases.");
+  }
   const spec = getEnvironmentSpec(environment);
   const expected = targets[environment];
   if (expected.databaseName !== spec.databaseName) {
@@ -95,8 +98,16 @@ export function assertSuperAdminDatabaseTarget(environment: ResetEnvironment) {
   if (!d1 || d1.database_name !== spec.databaseName || d1.database_id !== spec.databaseId) {
     throw new Error(`apps/api/wrangler.jsonc ${environment} D1 binding does not match ${spec.databaseName} (${spec.databaseId}).`);
   }
-  if (/tavattam/i.test(JSON.stringify(d1))) {
-    throw new Error(`Refusing operation: legacy Tavattam reference detected in ${environment} D1 config.`);
+  const legacyMarkers = [
+    "go2clients",
+    "g2c-construction-db",
+    "g2c-construction-assets",
+    "g2c-construction-backups",
+    "514f761e-f2b5-4fa7-a3a9-9f81684ab822",
+    "f7624b19-2395-48d7-963b-fee4d369e3e8",
+  ];
+  if (legacyMarkers.some((marker) => JSON.stringify(d1).includes(marker))) {
+    throw new Error(`Refusing operation: previous-account reference detected in ${environment} D1 config.`);
   }
   return {
     databaseName: spec.databaseName,

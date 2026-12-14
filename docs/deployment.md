@@ -15,15 +15,15 @@
 | Environment | Branch | Frontend Worker & URL | Backend API Worker & URL | D1 Database (`DB`) | R2 Storage (`DOCUMENTS` / `BACKUPS`) |
 | --- | --- | --- | --- | --- | --- |
 | **Local** | any | `g2c-construction-local` (`http://localhost:5173`) | `g2c-construction-api-local` (`http://127.0.0.1:8787`) | `g2c-construction-db-local` (local Wrangler state) | `g2c-construction-assets-local` / `g2c-construction-backups-local` |
-| **Testing** | `dev` | `g2c-construction-dev` (`https://g2c-construction-dev.go2clients.workers.dev`) | `g2c-construction-api-dev` (`https://g2c-construction-api-dev.go2clients.workers.dev`) | `g2c-construction-db-dev` (`514f761e-f2b5-4fa7-a3a9-9f81684ab822`) | `g2c-construction-assets-dev` / `g2c-construction-backups-dev` |
-| **Production** | `main` | `g2c-construction` (`https://g2c-construction.go2clients.workers.dev`) | `g2c-construction-api` (`https://g2c-construction-api.go2clients.workers.dev`) | `g2c-construction-db` (`f7624b19-2395-48d7-963b-fee4d369e3e8`) | `g2c-construction-assets` / `g2c-construction-backups` |
+| **Testing** | `dev` | `tavattam-erp-dev` (`https://tavattam-erp-dev.paperooffice.workers.dev`) | `tavattam-erp-api-dev` (`https://tavattam-erp-api-dev.paperooffice.workers.dev`) | `tavattam-erp-db-dev` (`32bd804e-2e62-42ea-ab28-6cbe4d701fea`) | `tavattam-erp-assets-dev` / `tavattam-erp-backups-dev` |
+| **Production** | `main` | Not provisioned | Not provisioned | Not provisioned | Not provisioned |
 
 ---
 
 ## 3. Git Branch Workflow
 
-- `dev` — Permanent testing/development branch. Pushing or merging to `dev` automatically validates and deploys to the **testing** environment (`g2c-construction-api-dev` + `g2c-construction-dev` + `g2c-construction-db-dev`).
-- `main` — Permanent production branch. Only receives tested changes manually merged from `dev`. Pushing or merging to `main` automatically validates and deploys to **production**.
+- `dev` — Permanent testing/development branch. Pushing or merging to `dev` validates and, once the infrastructure readiness gate is enabled, deploys to the **testing** environment (`tavattam-erp-api-dev` + `tavattam-erp-dev` + `tavattam-erp-db-dev`).
+- `main` — Permanent production branch. Production infrastructure is not provisioned; the Phase 2 readiness gate keeps production fail-closed.
 - `feature/*` — Local/feature branches for development. Pull requests against `dev` or `main` run `.github/workflows/ci.yml` (lint, typecheck, unit/worker tests, builds, config verification, Wrangler dry-run, Playwright E2E) without deploying.
 - **Never** automatically merge `dev` into `main`.
 
@@ -34,9 +34,9 @@
 ### Testing Deployment (`dev` -> `.github/workflows/release.yml`)
 1. Detect new commit on `dev` (serialized via `concurrency: cloudflare-release-dev`).
 2. `validate` job: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build:api`, `npm run build:web`, `npm run db:verify:migrations:isolated`, `npm run verify:deployment -- --environment dev --branch dev`, and `wrangler deploy --dry-run`.
-3. `deploy_testing` job (`if: github.ref == 'refs/heads/dev'`, uses only `*_DEV` secrets): run preflight (`npm run release:preflight:dev`), drain `MAINTENANCE_GATE`, back up `g2c-construction-db-dev` + `g2c-construction-assets-dev` to `g2c-construction-backups-dev` if migrations are pending, and apply pending D1 migrations.
-4. Deploy `g2c-construction-api-dev` and verify `GET /api/health` (`status: "ok"`, `database: "ok"`, `deployment: "testing"`).
-5. Deploy `g2c-construction-dev`.
+3. `deploy_testing` job (`if: github.ref == 'refs/heads/dev'`, uses only `*_DEV` secrets): run preflight (`npm run release:preflight:dev`), drain `MAINTENANCE_GATE`, back up `tavattam-erp-db-dev` + `tavattam-erp-assets-dev` to `tavattam-erp-backups-dev` if migrations are pending, and apply pending D1 migrations.
+4. Deploy `tavattam-erp-api-dev` and verify `GET /api/health` (`status: "ok"`, `database: "ok"`, `deployment: "testing"`).
+5. Deploy `tavattam-erp-dev`.
 6. `MAINTENANCE_GATE` remains in `MAINTENANCE` while `runSmokeTests("dev")` verifies frontend HTTP 200, frontend-to-API `/api/health` via service binding, environment identity, and CORS allow-origin & foreign-origin rejection.
 7. Only after all mandatory checks pass does `release-orchestrator.mjs` reopen `MAINTENANCE_GATE`; `release.yml` then publishes status to `$GITHUB_STEP_SUMMARY`.
 
@@ -134,5 +134,5 @@ Never commit actual secret values to Git or print them in CI logs.
 - **Database Recovery**: Never automatically reverse destructive migrations. Download `releases/<releaseId>/database.sql`, `database.sha256`, and `manifest.json` from `g2c-construction-backups` (or `-dev`), verify the SHA-256 checksum, and restore into a disposable D1 target for validation before cutting over.
 - **Maintenance Gate Stuck in `DRAINING`/`MAINTENANCE`**: Inspect, recover stale leases, or reopen via `POST /api/internal/maintenance` with `Authorization: Bearer <RELEASE_CONTROL_SECRET>` and `{"action":"status"}`, `{"action":"recover", ...}`, or `{"action":"open"}`. Operational `/api/*` routes remain protected in `MAINTENANCE` until smoke tests pass; `/api/health`, `/api/internal/maintenance`, recovery logins, and `/api/admin/reset-data` remain accessible.
 - **Deployment Blocked by Safeguard**: Check `npm run verify:deployment -- --environment <dev|production> --branch <dev|main>` to confirm branch, Worker names, D1 IDs, R2 buckets, and `WEB_ORIGIN` match `scripts/deployment-targets.mjs`.
-- **Testing Super Admin Password Reset**: Run `npm run admin:reset:dev` in an interactive terminal to securely reset the registered `SUPER_ADMIN` password (automatically selects the current registered `SUPER_ADMIN` email, or pass `--email <email>`) in `g2c-construction-db-dev` via masked input, revoke active sessions, and verify authentication against `https://g2c-construction-dev.go2clients.workers.dev`. Production and legacy Tavattam databases are strictly blocked.
+- **Testing Super Admin Password Reset**: Run `npm run admin:reset:dev` in an interactive terminal to securely reset the registered `SUPER_ADMIN` password (automatically selects the current registered `SUPER_ADMIN` email, or pass `--email <email>`) in `tavattam-erp-db-dev` via masked input, revoke active sessions, and verify authentication against `https://tavattam-erp-dev.paperooffice.workers.dev`. Production and previous-account databases are strictly blocked.
 - **Production Super Admin Password Reset**: Run `npm run admin:reset:prod` in an interactive terminal to securely reset the registered production `SUPER_ADMIN` password in `g2c-construction-db` (`f7624b19-2395-48d7-963b-fee4d369e3e8`). Requires typing the explicit confirmation phrase `RESET PRODUCTION SUPER ADMIN` and entering/confirming the password via masked input, revokes active sessions, audits `PROD_ADMIN_PASSWORD_RECOVERY`, and verifies authentication against `https://g2c-construction.go2clients.workers.dev`. Testing and legacy Tavattam databases are strictly blocked.

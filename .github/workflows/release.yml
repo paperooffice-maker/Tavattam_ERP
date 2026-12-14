@@ -18,7 +18,21 @@ jobs:
     name: Validate ${{ github.ref_name == 'main' && 'production' || 'testing' }} candidate
     if: github.event_name == 'workflow_dispatch' || vars.CLOUDFLARE_WORKERS_BUILDS_ENABLED != 'true'
     runs-on: ubuntu-latest
+    env:
+      TAVATTAM_INFRASTRUCTURE_READY: ${{ vars.TAVATTAM_INFRASTRUCTURE_READY }}
+      TAVATTAM_DEV_INFRASTRUCTURE_READY: ${{ vars.TAVATTAM_DEV_INFRASTRUCTURE_READY }}
     steps:
+      - name: Require explicit new-infrastructure enablement
+        run: |
+          if [ "$GITHUB_REF_NAME" = "dev" ]; then
+            if [ "$TAVATTAM_DEV_INFRASTRUCTURE_READY" != "true" ]; then
+              echo "Testing deployment is fail-closed: set TAVATTAM_DEV_INFRASTRUCTURE_READY=true only after testing secrets and the new testing Workers are ready."
+              exit 1
+            fi
+          elif [ "$TAVATTAM_INFRASTRUCTURE_READY" != "true" ]; then
+            echo "Production deployment is fail-closed: keep TAVATTAM_INFRASTRUCTURE_READY disabled until production phases are approved."
+            exit 1
+          fi
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -34,7 +48,7 @@ jobs:
       - run: npm run build:web
         env:
           WORKERS_CI_BRANCH: ${{ github.ref_name }}
-          REQUIRE_GOOGLE_MAPS_API_KEY: "true"
+          REQUIRE_GOOGLE_MAPS_API_KEY: ${{ github.ref_name == 'main' && 'true' || 'false' }}
           VITE_GOOGLE_MAPS_API_KEY: ${{ secrets[format('VITE_GOOGLE_MAPS_API_KEY_{0}', github.ref_name == 'main' && 'PROD' || 'DEV')] }}
       - run: npm run db:verify:migrations:isolated
       - name: Verify branch resource mapping
@@ -47,16 +61,17 @@ jobs:
   deploy_testing:
     name: Deploy testing (dev)
     needs: validate
-    if: github.ref == 'refs/heads/dev' && (github.event_name == 'workflow_dispatch' || vars.CLOUDFLARE_WORKERS_BUILDS_ENABLED != 'true')
+    if: github.ref == 'refs/heads/dev' && vars.TAVATTAM_DEV_INFRASTRUCTURE_READY == 'true' && (github.event_name == 'workflow_dispatch' || vars.CLOUDFLARE_WORKERS_BUILDS_ENABLED != 'true')
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_DEV }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      SESSION_PEPPER: ${{ secrets.SESSION_PEPPER_DEV }}
       RELEASE_APPROVED: "true"
       RELEASE_EXECUTION_APPROVED: "true"
       RELEASE_MAINTENANCE_CONFIRMED: "true"
       RELEASE_CONTROL_SECRET: ${{ secrets.RELEASE_CONTROL_SECRET_DEV }}
-      RELEASE_AUTOMATION_ENABLED: ${{ secrets.RELEASE_AUTOMATION_ENABLED }}
+      RELEASE_AUTOMATION_ENABLED: ${{ vars.RELEASE_AUTOMATION_ENABLED }}
       RELEASE_ID: dev-${{ github.run_id }}
     steps:
       - uses: actions/checkout@v4
@@ -71,7 +86,7 @@ jobs:
       - run: npm run build:web
         env:
           WORKERS_CI_BRANCH: dev
-          REQUIRE_GOOGLE_MAPS_API_KEY: "true"
+          REQUIRE_GOOGLE_MAPS_API_KEY: "false"
           VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY_DEV }}
           VITE_DEMO_QUICK_LOGIN_ENABLED: "true"
       - name: Verify testing credentials and migration preflight
@@ -103,7 +118,7 @@ jobs:
   deploy_production:
     name: Deploy production (main)
     needs: validate
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.CLOUDFLARE_WORKERS_BUILDS_ENABLED != 'true')
+    if: github.ref == 'refs/heads/main' && vars.TAVATTAM_INFRASTRUCTURE_READY == 'true' && (github.event_name == 'workflow_dispatch' || vars.CLOUDFLARE_WORKERS_BUILDS_ENABLED != 'true')
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_PROD }}
@@ -120,7 +135,7 @@ jobs:
       RESEND_API_KEY_PROD: ${{ secrets.RESEND_API_KEY_PROD }}
       EMAIL_FROM_PROD: ${{ secrets.EMAIL_FROM_PROD }}
       GOOGLE_ROADS_API_KEY_PROD: ${{ secrets.GOOGLE_ROADS_API_KEY_PROD }}
-      RELEASE_AUTOMATION_ENABLED: ${{ secrets.RELEASE_AUTOMATION_ENABLED }}
+      RELEASE_AUTOMATION_ENABLED: ${{ vars.RELEASE_AUTOMATION_ENABLED }}
       RELEASE_ID: main-${{ github.run_id }}
     steps:
       - uses: actions/checkout@v4

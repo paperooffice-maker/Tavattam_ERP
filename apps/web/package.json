@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host localhost --port 5173 --strictPort --configLoader native",
-    "build": "node -e \"const k=(process.env.VITE_GOOGLE_MAPS_API_KEY||'').trim();const branch=process.env.WORKERS_CI_BRANCH||'';const required=process.env.REQUIRE_GOOGLE_MAPS_API_KEY==='true'||branch==='dev'||branch==='main';console.log('[web-build] VITE_GOOGLE_MAPS_API_KEY:',k?'KEY_PRESENT':'KEY_MISSING');if(required&&(!k||k==='your_api_key_here')){console.error('[web-build] A real VITE_GOOGLE_MAPS_API_KEY is required for protected branch builds.');process.exit(1);}\" && tsc --noEmit && vite build --configLoader native",
+    "build": "node -e \"const k=(process.env.VITE_GOOGLE_MAPS_API_KEY||'').trim();const required=process.env.REQUIRE_GOOGLE_MAPS_API_KEY==='true';console.log('[web-build] VITE_GOOGLE_MAPS_API_KEY:',k?'KEY_PRESENT':'KEY_MISSING');if(required&&(!k||k==='your_api_key_here')){console.error('[web-build] A real VITE_GOOGLE_MAPS_API_KEY is required for this build.');process.exit(1);}\" && tsc --noEmit && vite build --configLoader native",
     "typecheck": "tsc --noEmit",
     "deploy:dev": "wrangler deploy --config wrangler.jsonc --env dev",
     "deploy:prod": "wrangler deploy --config wrangler.jsonc --env production"

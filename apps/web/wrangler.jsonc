@@ -23,14 +23,14 @@
   "env": {
     // Testing environment: deployed only from the dev branch.
     "dev": {
-      "name": "g2c-construction-dev",
+      "name": "tavattam-erp-dev",
       "workers_dev": true,
       "preview_urls": false,
       "observability": { "enabled": true, "head_sampling_rate": 1 },
       "services": [
         {
           "binding": "API",
-          "service": "g2c-construction-api-dev"
+          "service": "tavattam-erp-api-dev"
         }
       ]
     },

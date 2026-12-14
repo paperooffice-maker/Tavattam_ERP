@@ -129,6 +129,7 @@
         { "binding": "BACKUPS", "bucket_name": "tavattam-erp-backups" }
       ],
       "durable_objects": { "bindings": [{ "name": "MAINTENANCE_GATE", "class_name": "MaintenanceGate" }] }
+      ,"migrations": [{ "tag": "maintenance-gate-v1", "new_sqlite_classes": ["MaintenanceGate"] }]
       ,"workflows": [{
         "name": "tavattam-erp-reset-production",
         "binding": "ERP_RESET_WORKFLOW",

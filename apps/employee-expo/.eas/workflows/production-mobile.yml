@@ -1,0 +1,137 @@
+name: Production mobile release
+
+# Expo Workflows is the only automatic mobile pipeline. Cloudflare Workers
+# Builds remains responsible for the web/API deployment on main.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/employee-expo/**"
+      - "packages/shared/**"
+      - "package.json"
+      - "package-lock.json"
+      - "apps/employee-expo/.eas/workflows/**"
+
+concurrency:
+  group: production-mobile-${{ github.ref_name }}
+  cancel_in_progress: false
+
+jobs:
+  verify_production_deployment:
+    name: Verify matching Cloudflare production revision
+    env:
+      EXPECTED_COMMIT: ${{ github.sha }}
+      API_HEALTH_URL: https://construction.go2clients.com/api/health
+      WEB_URL: https://construction.go2clients.com/
+    steps:
+      - name: Wait for API and frontend deployment
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            BODY=$(curl -fsS --max-time 15 "$API_HEALTH_URL" || true)
+            WEB_REVISION=$(curl -fsS -D - -o /dev/null --max-time 15 "$WEB_URL" 2>/dev/null | awk 'tolower($1)=="x-deployment-revision:" {print $2}' | tr -d '\r' | tail -1 || true)
+            if printf '%s' "$BODY" | node -e '
+              let text = "";
+              process.stdin.on("data", chunk => text += chunk);
+              process.stdin.on("end", () => {
+                try {
+                  const data = JSON.parse(text);
+                  const expected = process.env.EXPECTED_COMMIT;
+                  process.exit(data.status === "ok" && data.environment === "production" && data.deployment === "production" && data.database === "ok" && data.revision === expected ? 0 : 1);
+                } catch { process.exit(1); }
+              });
+            ' && [ "$WEB_REVISION" = "$EXPECTED_COMMIT" ]; then
+              echo "Verified API and frontend revision ${EXPECTED_COMMIT}."
+              exit 0
+            fi
+            echo "Waiting for Cloudflare revision ${EXPECTED_COMMIT} (attempt ${attempt}/60)."
+            sleep 10
+          done
+          echo "Cloudflare production did not expose the expected source revision."
+          exit 1
+
+  fingerprint:
+    name: Fingerprint production mobile runtime
+    needs: [verify_production_deployment]
+    type: fingerprint
+    environment: production
+
+  get_android_build:
+    name: Reuse compatible production Android build
+    needs: [fingerprint]
+    type: get-build
+    params:
+      platform: android
+      profile: production
+      fingerprint_hash: ${{ needs.fingerprint.outputs.android_fingerprint_hash }}
+      wait_for_in_progress: true
+
+  build_android:
+    name: Build native production APK
+    needs: [get_android_build]
+    if: ${{ !needs.get_android_build.outputs.build_id }}
+    type: build
+    params:
+      platform: android
+      profile: production
+
+  publish_ota:
+    name: Publish compatible production OTA update
+    needs: [get_android_build]
+    if: ${{ needs.get_android_build.outputs.build_id }}
+    type: update
+    environment: production
+    params:
+      platform: android
+      channel: production
+      message: "Production mobile update for ${{ github.sha }}"
+
+  stage_native_apk:
+    name: Verify and stage native production APK
+    needs: [build_android]
+    environment: production
+    image: sdk-52
+    env:
+      API_URL: https://construction.go2clients.com
+      EXPECTED_COMMIT: ${{ github.sha }}
+    steps:
+      - uses: eas/checkout
+      - uses: eas/download_build
+        id: download_build
+        with:
+          build_id: ${{ needs.build_android.outputs.build_id }}
+          extensions: [apk]
+      - name: Verify APK and stage through the existing release API
+        env:
+          APK_PATH: ${{ steps.download_build.outputs.artifact_path }}
+        run: |
+          set -euo pipefail
+          test -s "$APK_PATH"
+          AAPT=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name aapt 2>/dev/null | sort -V | tail -1)
+          APKSIGNER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -1)
+          test -n "$AAPT" && test -n "$APKSIGNER"
+          BADGING=$("$AAPT" dump badging "$APK_PATH")
+          PACKAGE_ID=$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+          VERSION_CODE=$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p")
+          VERSION_NAME=$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p")
+          test "$PACKAGE_ID" = "com.go2clients.construction"
+          test -n "$VERSION_CODE" && test -n "$VERSION_NAME"
+          CERT_INFO=$("$APKSIGNER" verify --print-certs "$APK_PATH")
+          ACTUAL_FINGERPRINT=$(printf '%s\n' "$CERT_INFO" | sed -n "s/.*SHA-256 digest:\s*//p" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+          EXPECTED_FINGERPRINT=$(printf '%s' "$EXPECTED_ANDROID_CERT_FINGERPRINT" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+          test -n "$ACTUAL_FINGERPRINT" && test -n "$EXPECTED_FINGERPRINT" && test "$ACTUAL_FINGERPRINT" = "$EXPECTED_FINGERPRINT"
+          CHECKSUM=$(sha256sum "$APK_PATH" | awk '{print $1}')
+          CURRENT_VERSION=$(curl -fsS "$API_URL/api/mobile/version?platform=android" | node -e 'let t="";process.stdin.on("data",c=>t+=c);process.stdin.on("end",()=>{const d=JSON.parse(t);process.stdout.write(String(Number(d.latestVersionCode||0)));})')
+          test "$VERSION_CODE" -gt "$CURRENT_VERSION"
+          test -n "$MOBILE_RELEASE_UPLOAD_SECRET"
+          curl -fsS -X POST \
+            -H "Authorization: Bearer $MOBILE_RELEASE_UPLOAD_SECRET" \
+            -F "apk=@$APK_PATH;type=application/vnd.android.package-archive" \
+            -F "versionCode=$VERSION_CODE" \
+            -F "versionName=$VERSION_NAME" \
+            -F "packageId=$PACKAGE_ID" \
+            -F "certFingerprint=$ACTUAL_FINGERPRINT" \
+            -F "sourceCommit=$EXPECTED_COMMIT" \
+            -F "releaseEnvironment=production" \
+            "$API_URL/api/mobile/release/upload"
+          echo "APK v${VERSION_CODE} staged; protected approval is still required before publication. Checksum: ${CHECKSUM}"

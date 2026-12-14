@@ -1,0 +1,164 @@
+name: Controlled Cloudflare Release
+
+on:
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+
+concurrency:
+  group: cloudflare-release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  validate:
+    name: Validate ${{ github.ref_name == 'main' && 'production' || 'testing' }} candidate
+    if: github.event_name == 'workflow_dispatch' || vars.CLOUDFLARE_WORKERS_BUILDS_ENABLED != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build:api
+      - run: npm run build:web
+        env:
+          WORKERS_CI_BRANCH: ${{ github.ref_name }}
+          REQUIRE_GOOGLE_MAPS_API_KEY: "true"
+          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets[format('VITE_GOOGLE_MAPS_API_KEY_{0}', github.ref_name == 'main' && 'PROD' || 'DEV')] }}
+      - run: npm run db:verify:migrations:isolated
+      - name: Verify branch resource mapping
+        run: npm run verify:deployment -- --environment ${{ github.ref_name == 'main' && 'production' || 'dev' }} --branch ${{ github.ref_name }}
+      - name: Verify Wrangler packages without deploying
+        run: |
+          npx wrangler deploy --dry-run --env ${{ github.ref_name == 'main' && 'production' || 'dev' }} --config apps/api/wrangler.jsonc
+          npx wrangler deploy --dry-run --env ${{ github.ref_name == 'main' && 'production' || 'dev' }} --config apps/web/wrangler.jsonc
+
+  deploy_testing:
+    name: Deploy testing (dev)
+    needs: validate
+    if: github.ref == 'refs/heads/dev' && (github.event_name == 'workflow_dispatch' || vars.CLOUDFLARE_WORKERS_BUILDS_ENABLED != 'true')
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_DEV }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      RELEASE_APPROVED: "true"
+      RELEASE_EXECUTION_APPROVED: "true"
+      RELEASE_MAINTENANCE_CONFIRMED: "true"
+      RELEASE_CONTROL_SECRET: ${{ secrets.RELEASE_CONTROL_SECRET_DEV }}
+      RELEASE_AUTOMATION_ENABLED: ${{ secrets.RELEASE_AUTOMATION_ENABLED }}
+      RELEASE_ID: dev-${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:api
+      - run: npm run build:web
+        env:
+          WORKERS_CI_BRANCH: dev
+          REQUIRE_GOOGLE_MAPS_API_KEY: "true"
+          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY_DEV }}
+          VITE_DEMO_QUICK_LOGIN_ENABLED: "true"
+      - name: Verify testing credentials and migration preflight
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$RELEASE_CONTROL_SECRET"
+          npm run release:preflight:dev
+          npx wrangler deployments list --env dev --config apps/api/wrangler.jsonc --json >/dev/null
+          npx wrangler deployments list --env dev --config apps/web/wrangler.jsonc --json >/dev/null
+      - name: Require explicit release automation enablement
+        run: |
+          if [ "${RELEASE_AUTOMATION_ENABLED}" != "true" ]; then
+            echo "Set RELEASE_AUTOMATION_ENABLED=true in GitHub repository secrets once CLOUDFLARE_API_TOKEN_DEV is configured."
+            exit 1
+          fi
+      - name: Migrate, deploy testing API & frontend, and verify health
+        run: npm run release:dev
+      - name: Run testing post-deployment smoke tests
+        run: node scripts/smoke-test.mjs --environment dev
+      - name: Report final testing deployment status
+        if: always()
+        run: |
+          echo "### G2C_Construction Deployment (testing)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Release ID: \`${{ env.RELEASE_ID }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Branch: \`dev\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Status: \`${{ job.status }}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy_production:
+    name: Deploy production (main)
+    needs: validate
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.CLOUDFLARE_WORKERS_BUILDS_ENABLED != 'true')
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_PROD }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      RELEASE_APPROVED: "true"
+      RELEASE_EXECUTION_APPROVED: "true"
+      RELEASE_MAINTENANCE_CONFIRMED: "true"
+      PRODUCTION_BOOTSTRAP_APPROVED: ${{ secrets.PRODUCTION_BOOTSTRAP_APPROVED }}
+      RELEASE_CONTROL_SECRET: ${{ secrets.RELEASE_CONTROL_SECRET_PROD }}
+      SESSION_PEPPER_PROD: ${{ secrets.SESSION_PEPPER_PROD }}
+      MOBILE_RELEASE_UPLOAD_SECRET_PROD: ${{ secrets.MOBILE_RELEASE_UPLOAD_SECRET_PROD }}
+      BOOTSTRAP_ADMIN_EMAIL_PROD: ${{ secrets.BOOTSTRAP_ADMIN_EMAIL_PROD }}
+      BOOTSTRAP_ADMIN_PASSWORD_PROD: ${{ secrets.BOOTSTRAP_ADMIN_PASSWORD_PROD }}
+      RESEND_API_KEY_PROD: ${{ secrets.RESEND_API_KEY_PROD }}
+      EMAIL_FROM_PROD: ${{ secrets.EMAIL_FROM_PROD }}
+      GOOGLE_ROADS_API_KEY_PROD: ${{ secrets.GOOGLE_ROADS_API_KEY_PROD }}
+      RELEASE_AUTOMATION_ENABLED: ${{ secrets.RELEASE_AUTOMATION_ENABLED }}
+      RELEASE_ID: main-${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:api
+      - run: npm run build:web
+        env:
+          WORKERS_CI_BRANCH: main
+          REQUIRE_GOOGLE_MAPS_API_KEY: "true"
+          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY_PROD }}
+          VITE_DEMO_QUICK_LOGIN_ENABLED: "false"
+      - name: Verify production credentials and migration preflight
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$RELEASE_CONTROL_SECRET"
+          npm run release:preflight:production
+      - name: Require explicit release automation enablement
+        run: |
+          if [ "${RELEASE_AUTOMATION_ENABLED}" != "true" ]; then
+            echo "Set RELEASE_AUTOMATION_ENABLED=true in GitHub repository secrets once CLOUDFLARE_API_TOKEN_PROD is configured."
+            exit 1
+          fi
+      - name: Migrate, deploy production API & frontend, and verify health
+        run: npm run release:production
+      - name: Run production post-deployment smoke tests
+        run: node scripts/smoke-test.mjs --environment production
+      - name: Report final production deployment status
+        if: always()
+        run: |
+          echo "### G2C_Construction Deployment (production)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Release ID: \`${{ env.RELEASE_ID }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Branch: \`main\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Status: \`${{ job.status }}\`" >> "$GITHUB_STEP_SUMMARY"
+

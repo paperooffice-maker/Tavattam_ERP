@@ -1,0 +1,117 @@
+// Deployment safeguard: fails when a branch, Worker name, API service binding,
+// WEB_ORIGIN, D1 database, R2 bucket, local dev binding, or mobile bucket
+// target does not match the intended environment.
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { readWranglerConfig, targets } from "./deployment-targets.mjs";
+
+const args = new Map();
+for (let index = 2; index < process.argv.length; index += 2) {
+  args.set(process.argv[index], process.argv[index + 1]);
+}
+
+const environment = args.get("--environment");
+const branch = args.get("--branch");
+
+function fail(message) {
+  console.error(`Deployment safeguard failed: ${message}`);
+  process.exit(1);
+}
+
+function assertEqual(actual, expected, label) {
+  if (actual !== expected) fail(`${label} must be ${expected}; received ${actual ?? "undefined"}`);
+}
+
+if (!Object.hasOwn(targets, environment)) fail("--environment must be exactly dev or production");
+
+const target = targets[environment];
+const other = targets[environment === "dev" ? "production" : "dev"];
+assertEqual(branch, target.branch, `${environment} deployment branch`);
+
+const apiConfig = readWranglerConfig("api");
+const webConfig = readWranglerConfig("web");
+const apiEnvironment = apiConfig.env?.[environment];
+const webEnvironment = webConfig.env?.[environment];
+const findBinding = (list, key, value) => list?.find((entry) => entry[key] === value);
+const database = findBinding(apiEnvironment?.d1_databases, "binding", "DB");
+const documents = findBinding(apiEnvironment?.r2_buckets, "binding", "DOCUMENTS");
+const backups = findBinding(apiEnvironment?.r2_buckets, "binding", "BACKUPS");
+const apiService = findBinding(webEnvironment?.services, "binding", "API");
+
+assertEqual(apiConfig.keep_vars, true, "API dashboard variables and secrets preservation (keep_vars)");
+assertEqual(apiEnvironment?.name, target.apiWorker, `${environment} API Worker`);
+assertEqual(webEnvironment?.name, target.webWorker, `${environment} frontend Worker`);
+assertEqual(apiService?.service, target.apiWorker, `${environment} frontend API service binding`);
+assertEqual(apiEnvironment?.vars?.WEB_ORIGIN, target.webUrl, `${environment} WEB_ORIGIN / CORS origin`);
+assertEqual(apiEnvironment?.vars?.DEPLOY_ENVIRONMENT, target.deployEnvironment, `${environment} DEPLOY_ENVIRONMENT`);
+assertEqual(apiEnvironment?.vars?.ENVIRONMENT, target.runtimeEnvironment, `${environment} ENVIRONMENT`);
+assertEqual(database?.database_name, target.databaseName, `${environment} D1 database name`);
+assertEqual(database?.database_id, target.databaseId, `${environment} D1 database ID`);
+assertEqual(documents?.bucket_name, target.sourceBucket, `${environment} R2 DOCUMENTS bucket`);
+assertEqual(backups?.bucket_name, target.backupBucket, `${environment} R2 BACKUPS bucket`);
+
+// Cross-environment leakage checks: no value belonging to the other environment
+// may appear anywhere in this environment's API or frontend configuration.
+const serialized = JSON.stringify({ api: apiEnvironment, web: webEnvironment });
+for (const foreign of [other.apiWorker, other.webUrl, other.apiUrl, other.databaseName, other.databaseId, other.sourceBucket, other.backupBucket]) {
+  if (serialized.includes(`"${foreign}"`) || serialized.includes(`${foreign}/`)) {
+    fail(`${environment} configuration references ${other.label} resource ${foreign}`);
+  }
+}
+if (/tavattam/i.test(serialized)) fail(`${environment} configuration references a legacy Tavattam resource`);
+
+if (targets.dev.databaseId === targets.production.databaseId) fail("testing and production D1 IDs must differ");
+if (targets.dev.sourceBucket === targets.production.sourceBucket) fail("testing and production R2 buckets must differ");
+
+// Verify local development runtime bindings and scripts never target production or remote by default.
+const rootPkg = JSON.parse(readFileSync(resolve("package.json"), "utf8"));
+const apiPkg = JSON.parse(readFileSync(resolve("apps/api/package.json"), "utf8"));
+if (!rootPkg.scripts?.dev?.includes("npm:dev:api") || rootPkg.scripts.dev.includes("dev:api:remote")) {
+  fail("root package.json dev script must use local npm:dev:api by default");
+}
+if (!rootPkg.scripts?.["dev:local"]?.includes("npm:dev:api") || rootPkg.scripts["dev:local"].includes("dev:api:remote")) {
+  fail("root package.json dev:local script must use local npm:dev:api");
+}
+if (!rootPkg.scripts?.["dev:remote"]?.includes("npm:dev:api:remote")) {
+  fail("root package.json dev:remote script must explicitly use npm:dev:api:remote");
+}
+if (!apiPkg.scripts?.dev?.includes("--local")) {
+  fail("apps/api/package.json dev script must run wrangler dev with --local");
+}
+if (!apiPkg.scripts?.["dev:remote"]?.includes("--env dev") || apiPkg.scripts["dev:remote"].includes("production")) {
+  fail("apps/api/package.json dev:remote script must target --env dev and never production");
+}
+
+const localDb = findBinding(apiConfig.d1_databases, "binding", "DB");
+const localDocs = findBinding(apiConfig.r2_buckets, "binding", "DOCUMENTS");
+const localBackups = findBinding(apiConfig.r2_buckets, "binding", "BACKUPS");
+const localApiService = findBinding(webConfig.services, "binding", "API");
+assertEqual(apiConfig.vars?.DEPLOY_ENVIRONMENT, "local", "local DEPLOY_ENVIRONMENT");
+assertEqual(apiConfig.vars?.WEB_ORIGIN, "http://localhost:5173", "local WEB_ORIGIN");
+assertEqual(localDb?.database_name, "g2c-construction-db-local", "local D1 database name");
+assertEqual(localDocs?.bucket_name, "g2c-construction-assets-local", "local R2 DOCUMENTS bucket");
+assertEqual(localBackups?.bucket_name, "g2c-construction-backups-local", "local R2 BACKUPS bucket");
+assertEqual(localApiService?.service, "g2c-construction-api-local", "local frontend API service binding");
+if (localDb?.remote === true || localDocs?.remote === true || localBackups?.remote === true) {
+  fail("local development Wrangler bindings must not set remote: true");
+}
+
+// Mobile releases run only through Expo Workflows (EAS update + build); never GitHub Actions.
+if (existsSync(resolve(".github/workflows/mobile-ci-cd.yml"))) {
+  fail("mobile releases must run through Expo Workflows; remove .github/workflows/mobile-ci-cd.yml");
+}
+for (const [file, apiUrl] of [
+  ["production-mobile.yml", "https://construction.go2clients.com"],
+  ["preview-mobile.yml", "https://g2c-construction-dev.go2clients.workers.dev"],
+]) {
+  const easWorkflow = readFileSync(resolve("apps/employee-expo/.eas/workflows", file), "utf8");
+  if (/tavattam/i.test(easWorkflow)) fail(`${file} references legacy Tavattam targets`);
+  if (!easWorkflow.includes(apiUrl)) fail(`${file} must target ${apiUrl}`);
+  if (!/type: update/.test(easWorkflow) || !/type: build/.test(easWorkflow)) {
+    fail(`${file} must perform both EAS update and EAS build`);
+  }
+}
+
+console.log(
+  `Verified ${branch} -> ${target.apiWorker}, then ${target.webWorker}; D1 ${target.databaseName}; R2 ${target.sourceBucket}/${target.backupBucket}; origin ${target.webUrl}`,
+);

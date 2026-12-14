@@ -1,0 +1,60 @@
+{
+  "cli": {
+    "version": ">= 12.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "channel": "preview",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "APP_ENV": "development",
+        "EXPO_PUBLIC_API_URL": "https://g2c-construction-dev.go2clients.workers.dev/api",
+        "EXPO_PUBLIC_WEB_URL": "https://g2c-construction-dev.go2clients.workers.dev"
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "channel": "preview",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "APP_ENV": "preview",
+        "EXPO_PUBLIC_API_URL": "https://g2c-construction-dev.go2clients.workers.dev/api",
+        "EXPO_PUBLIC_WEB_URL": "https://g2c-construction-dev.go2clients.workers.dev"
+      }
+    },
+    "production": {
+      "channel": "production",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "APP_ENV": "production",
+        "EXPO_PUBLIC_API_URL": "https://construction.go2clients.com/api",
+        "EXPO_PUBLIC_WEB_URL": "https://construction.go2clients.com"
+      }
+    },
+    "production-bundle": {
+      "channel": "production",
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "APP_ENV": "production",
+        "EXPO_PUBLIC_API_URL": "https://construction.go2clients.com/api",
+        "EXPO_PUBLIC_WEB_URL": "https://construction.go2clients.com"
+      }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}

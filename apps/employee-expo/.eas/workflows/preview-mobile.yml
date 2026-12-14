@@ -1,0 +1,135 @@
+name: Preview mobile release
+
+# Expo Workflows is the only mobile pipeline. A push to dev publishes a
+# preview OTA when the runtime fingerprint matches an existing preview build,
+# otherwise it builds and stages a new preview APK.
+on:
+  push:
+    branches: [dev]
+    paths:
+      - "apps/employee-expo/**"
+      - "packages/shared/**"
+      - "package.json"
+      - "package-lock.json"
+      - "apps/employee-expo/.eas/workflows/**"
+
+concurrency:
+  group: preview-mobile-${{ github.ref_name }}
+  cancel_in_progress: false
+
+jobs:
+  verify_dev_deployment:
+    name: Verify matching Cloudflare dev revision
+    env:
+      EXPECTED_COMMIT: ${{ github.sha }}
+      API_HEALTH_URL: https://g2c-construction-dev.go2clients.workers.dev/api/health
+    steps:
+      - name: Wait for dev API deployment
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            BODY=$(curl -fsS --max-time 15 "$API_HEALTH_URL" || true)
+            if printf '%s' "$BODY" | node -e '
+              let text = "";
+              process.stdin.on("data", chunk => text += chunk);
+              process.stdin.on("end", () => {
+                try {
+                  const data = JSON.parse(text);
+                  process.exit(data.status === "ok" && data.deployment === "testing" && data.revision === process.env.EXPECTED_COMMIT ? 0 : 1);
+                } catch { process.exit(1); }
+              });
+            '; then
+              echo "Verified dev API revision ${EXPECTED_COMMIT}."
+              exit 0
+            fi
+            echo "Waiting for Cloudflare dev revision ${EXPECTED_COMMIT} (attempt ${attempt}/60)."
+            sleep 10
+          done
+          echo "Cloudflare dev did not expose the expected source revision."
+          exit 1
+
+  fingerprint:
+    name: Fingerprint preview mobile runtime
+    needs: [verify_dev_deployment]
+    type: fingerprint
+    environment: preview
+
+  get_android_build:
+    name: Reuse compatible preview Android build
+    needs: [fingerprint]
+    type: get-build
+    params:
+      platform: android
+      profile: preview
+      fingerprint_hash: ${{ needs.fingerprint.outputs.android_fingerprint_hash }}
+      wait_for_in_progress: true
+
+  build_android:
+    name: Build native preview APK
+    needs: [get_android_build]
+    if: ${{ !needs.get_android_build.outputs.build_id }}
+    type: build
+    params:
+      platform: android
+      profile: preview
+
+  publish_ota:
+    name: Publish compatible preview OTA update
+    needs: [get_android_build]
+    if: ${{ needs.get_android_build.outputs.build_id }}
+    type: update
+    environment: preview
+    params:
+      platform: android
+      channel: preview
+      message: "Preview mobile update for ${{ github.sha }}"
+
+  stage_native_apk:
+    name: Verify and stage native preview APK
+    needs: [build_android]
+    environment: preview
+    image: sdk-52
+    env:
+      API_URL: https://g2c-construction-dev.go2clients.workers.dev
+      EXPECTED_COMMIT: ${{ github.sha }}
+    steps:
+      - uses: eas/checkout
+      - uses: eas/download_build
+        id: download_build
+        with:
+          build_id: ${{ needs.build_android.outputs.build_id }}
+          extensions: [apk]
+      - name: Verify APK and stage through the existing release API
+        env:
+          APK_PATH: ${{ steps.download_build.outputs.artifact_path }}
+        run: |
+          set -euo pipefail
+          test -s "$APK_PATH"
+          AAPT=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name aapt 2>/dev/null | sort -V | tail -1)
+          APKSIGNER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -1)
+          test -n "$AAPT" && test -n "$APKSIGNER"
+          BADGING=$("$AAPT" dump badging "$APK_PATH")
+          PACKAGE_ID=$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+          VERSION_CODE=$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p")
+          VERSION_NAME=$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p")
+          test "$PACKAGE_ID" = "com.go2clients.construction.dev"
+          test -n "$VERSION_CODE" && test -n "$VERSION_NAME"
+          CERT_INFO=$("$APKSIGNER" verify --print-certs "$APK_PATH")
+          ACTUAL_FINGERPRINT=$(printf '%s\n' "$CERT_INFO" | sed -n "s/.*SHA-256 digest:\s*//p" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+          EXPECTED_FINGERPRINT=$(printf '%s' "$EXPECTED_ANDROID_CERT_FINGERPRINT" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+          test -n "$ACTUAL_FINGERPRINT" && test -n "$EXPECTED_FINGERPRINT" && test "$ACTUAL_FINGERPRINT" = "$EXPECTED_FINGERPRINT"
+          CHECKSUM=$(sha256sum "$APK_PATH" | awk '{print $1}')
+          CURRENT_VERSION=$(curl -fsS "$API_URL/api/mobile/version?platform=android" | node -e 'let t="";process.stdin.on("data",c=>t+=c);process.stdin.on("end",()=>{const d=JSON.parse(t);process.stdout.write(String(Number(d.latestVersionCode||0)));})')
+          test "$VERSION_CODE" -gt "$CURRENT_VERSION"
+          test -n "$MOBILE_RELEASE_UPLOAD_SECRET"
+          curl -fsS -X POST \
+            -H "Authorization: Bearer $MOBILE_RELEASE_UPLOAD_SECRET" \
+            -F "apk=@$APK_PATH;type=application/vnd.android.package-archive" \
+            -F "versionCode=$VERSION_CODE" \
+            -F "versionName=$VERSION_NAME" \
+            -F "packageId=$PACKAGE_ID" \
+            -F "certFingerprint=$ACTUAL_FINGERPRINT" \
+            -F "sourceCommit=$EXPECTED_COMMIT" \
+            -F "releaseEnvironment=preview" \
+            "$API_URL/api/mobile/release/upload"
+          echo "Preview APK v${VERSION_CODE} staged; approval is still required before publication. Checksum: ${CHECKSUM}"

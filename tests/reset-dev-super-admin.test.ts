@@ -42,7 +42,7 @@ describe("reset-dev-super-admin", () => {
     assert.throws(() => parseResetDevArgs(["--production"]), /disallowed flag/i);
     assert.throws(() => parseResetDevArgs(["--password", "secret"]), /disallowed flag/i);
     assert.throws(() => parseResetDevArgs(["--email", "admin@tavattam.com"]), /forbidden target/i);
-    assert.throws(() => parseResetDevArgs(["g2c-construction-db"]), /forbidden target/i);
+    assert.throws(() => parseResetDevArgs(["tavattam-erp-db"]), /forbidden target/i);
   });
 
   it("verifies dev database target is strictly tavattam-erp-db-dev", () => {

@@ -95,7 +95,7 @@
     },
     // Production environment: deployed only from the main branch.
     "production": {
-      "name": "g2c-construction-api",
+      "name": "tavattam-erp-api",
       "workers_dev": true,
       "preview_urls": false,
       "observability": { "enabled": true, "head_sampling_rate": 1 },
@@ -105,32 +105,32 @@
         "ENVIRONMENT": "production",
         "DEPLOY_ENVIRONMENT": "production",
         "DEV_EMPLOYEE_ATTENDANCE_OVERRIDE": "false",
-        "WEB_ORIGIN": "https://g2c-construction.go2clients.workers.dev",
+        "WEB_ORIGIN": "https://tavattam-erp.paperooffice.workers.dev",
         "SESSION_TTL_HOURS": "8",
         "SESSION_IDLE_MINUTES": "30",
         "SECURITY_RETENTION_DAYS": "90",
         "MIN_ANDROID_VERSION_CODE": "1",
         "LATEST_ANDROID_VERSION_CODE": "1",
         "LATEST_ANDROID_VERSION_NAME": "1.0.0",
-        "ANDROID_APK_DOWNLOAD_URL": "https://g2c-construction.go2clients.workers.dev/api/mobile/download",
+        "ANDROID_APK_DOWNLOAD_URL": "https://tavattam-erp.paperooffice.workers.dev/api/mobile/download",
         "DEMO_QUICK_LOGIN_ENABLED": "false",
         "DEMO_QUICK_LOGIN_USER_IDS": ""
       },
       "d1_databases": [
         {
           "binding": "DB",
-          "database_name": "g2c-construction-db",
-          "database_id": "f7624b19-2395-48d7-963b-fee4d369e3e8",
+          "database_name": "tavattam-erp-db",
+          "database_id": "7a181799-1495-4061-9b05-68be2a5a9b79",
           "migrations_dir": "../../packages/database/migrations"
         }
       ],
       "r2_buckets": [
-        { "binding": "DOCUMENTS", "bucket_name": "g2c-construction-assets" },
-        { "binding": "BACKUPS", "bucket_name": "g2c-construction-backups" }
+        { "binding": "DOCUMENTS", "bucket_name": "tavattam-erp-assets" },
+        { "binding": "BACKUPS", "bucket_name": "tavattam-erp-backups" }
       ],
       "durable_objects": { "bindings": [{ "name": "MAINTENANCE_GATE", "class_name": "MaintenanceGate" }] }
       ,"workflows": [{
-        "name": "g2c-erp-reset-production",
+        "name": "tavattam-erp-reset-production",
         "binding": "ERP_RESET_WORKFLOW",
         "class_name": "ErpResetWorkflow",
         "concurrency": { "limit": 1 }

@@ -82,9 +82,6 @@ export function parseResetSuperAdminArgs(argv: string[], environment: ResetEnvir
 }
 
 export function assertSuperAdminDatabaseTarget(environment: ResetEnvironment) {
-  if (environment === "production") {
-    throw new Error("Production infrastructure is not provisioned; production administrator operations are disabled until the production phases.");
-  }
   const spec = getEnvironmentSpec(environment);
   const expected = targets[environment];
   if (expected.databaseName !== spec.databaseName) {

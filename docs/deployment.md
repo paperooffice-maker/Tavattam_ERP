@@ -16,7 +16,7 @@
 | --- | --- | --- | --- | --- | --- |
 | **Local** | any | `g2c-construction-local` (`http://localhost:5173`) | `g2c-construction-api-local` (`http://127.0.0.1:8787`) | `g2c-construction-db-local` (local Wrangler state) | `g2c-construction-assets-local` / `g2c-construction-backups-local` |
 | **Testing** | `dev` | `tavattam-erp-dev` (`https://tavattam-erp-dev.paperooffice.workers.dev`) | `tavattam-erp-api-dev` (`https://tavattam-erp-api-dev.paperooffice.workers.dev`) | `tavattam-erp-db-dev` (`32bd804e-2e62-42ea-ab28-6cbe4d701fea`) | `tavattam-erp-assets-dev` / `tavattam-erp-backups-dev` |
-| **Production** | `main` | Not provisioned | Not provisioned | Not provisioned | Not provisioned |
+| **Production** | `main` | `tavattam-erp` (`https://tavattam-erp.paperooffice.workers.dev`) | `tavattam-erp-api` (`https://tavattam-erp-api.paperooffice.workers.dev`) | `tavattam-erp-db` (`7a181799-1495-4061-9b05-68be2a5a9b79`) | `tavattam-erp-assets` / `tavattam-erp-backups` |
 
 ---
 
@@ -41,9 +41,9 @@
 7. Only after all mandatory checks pass does `release-orchestrator.mjs` reopen `MAINTENANCE_GATE`; `release.yml` then publishes status to `$GITHUB_STEP_SUMMARY`.
 
 ### Production Deployment (`main` -> `.github/workflows/release.yml`)
-Runs `validate` followed by `deploy_production` (`if: github.ref == 'refs/heads/main'`, uses only `*_PROD` secrets) targeting `g2c-construction-db`, `g2c-construction-api`, `g2c-construction`, `g2c-construction-assets`, and `g2c-construction-backups`.
+Runs `validate` followed by `deploy_production` (`if: github.ref == 'refs/heads/main'`, uses only `*_PROD` secrets) targeting `tavattam-erp-db`, `tavattam-erp-api`, `tavattam-erp`, `tavattam-erp-assets`, and `tavattam-erp-backups`.
 
-- **Initial Production Bootstrap (Automatic, One-Time):** When `g2c-construction-api` / `g2c-construction` are missing and `g2c-construction-db` is empty (or partially initialized with `d1_migrations`), `release-orchestrator.mjs` requires `PRODUCTION_BOOTSTRAP_APPROVED=true` and `SESSION_PEPPER_PROD` + `RELEASE_CONTROL_SECRET_PROD` in GitHub secrets. It refuses to run if non-empty user tables exist without `d1_migrations`, applies all migrations, verifies schema and foreign keys, deploys `g2c-construction-api`, uploads production runtime secrets via `wrangler secret bulk` (never printed), activates `MAINTENANCE_GATE`, deploys `g2c-construction`, runs full smoke tests, and only then opens `MAINTENANCE_GATE`. Once initialized, all subsequent deployments automatically use the normal controlled release path.
+- **Initial Production Bootstrap (Automatic, One-Time):** When `tavattam-erp-api` / `tavattam-erp` are missing and `tavattam-erp-db` is empty (or partially initialized with `d1_migrations`), `release-orchestrator.mjs` requires `PRODUCTION_BOOTSTRAP_APPROVED=true` and `SESSION_PEPPER_PROD` + `RELEASE_CONTROL_SECRET_PROD` in GitHub secrets. It refuses to run if non-empty user tables exist without `d1_migrations`, applies all migrations, verifies schema and foreign keys, deploys `tavattam-erp-api`, uploads production runtime secrets via `wrangler secret bulk` (never printed), activates `MAINTENANCE_GATE`, deploys `tavattam-erp`, runs full smoke tests, and only then opens `MAINTENANCE_GATE`. Once initialized, all subsequent deployments automatically use the normal controlled release path.
 
 ---
 
@@ -68,9 +68,9 @@ Because `G2C_Construction` is a private repository on **GitHub Free**, branch pr
 
 - `CLOUDFLARE_API_TOKEN_DEV` — Testing Cloudflare API token (used only by `deploy_testing`).
 - `CLOUDFLARE_API_TOKEN_PROD` — Production Cloudflare API token (used only by `deploy_production`).
-- `CLOUDFLARE_ACCOUNT_ID` — Cloudflare Account ID (`59e886148cd47e39851b7157b02627f6`).
+- `CLOUDFLARE_ACCOUNT_ID` — Cloudflare Account ID (`86e8f3461770ae3ead1208da169dfec8`).
 - `RELEASE_CONTROL_SECRET_DEV` — Testing maintenance gate secret (must match `g2c-construction-api-dev`).
-- `RELEASE_CONTROL_SECRET_PROD` — Production maintenance gate secret (must match `g2c-construction-api`).
+- `RELEASE_CONTROL_SECRET_PROD` — Production maintenance gate secret (must match `tavattam-erp-api`).
 - `RELEASE_AUTOMATION_ENABLED` — Set to `"true"` to enable automated deployments.
 - `PRODUCTION_BOOTSTRAP_APPROVED` — Set to `"true"` to authorize the one-time initial production deployment when `main` is first merged (ignored once production is initialized; can be removed afterward).
 - `SESSION_PEPPER_PROD` — Independent production HMAC/session pepper provisioned during initial production bootstrap (never reuse the testing pepper).
@@ -106,7 +106,7 @@ Minimum permissions for each token:
 ### Initial Production Secret Configuration (Before First `dev -> main` Merge)
 Before merging `dev` into `main` for the first production release:
 1. Ensure GitHub Repository Secrets include: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN_PROD`, `RELEASE_CONTROL_SECRET_PROD`, `SESSION_PEPPER_PROD`, `PRODUCTION_BOOTSTRAP_APPROVED` (`"true"`), and `RELEASE_AUTOMATION_ENABLED` (`"true"`), plus any optional `*_PROD` runtime secrets (`MOBILE_RELEASE_UPLOAD_SECRET_PROD`, `BOOTSTRAP_ADMIN_EMAIL_PROD`, `BOOTSTRAP_ADMIN_PASSWORD_PROD`, `RESEND_API_KEY_PROD`, `EMAIL_FROM_PROD`, `GOOGLE_ROADS_API_KEY_PROD`, `VITE_GOOGLE_MAPS_API_KEY_PROD`).
-2. Merge `dev` into `main` and push. GitHub Actions automatically detects the uninitialized production state, initializes `g2c-construction-db`, deploys `g2c-construction-api`, attaches the production runtime secrets, deploys `g2c-construction`, verifies smoke tests, and opens `MAINTENANCE_GATE`.
+2. Merge `dev` into `main` and push. GitHub Actions automatically detects the uninitialized production state, initializes `tavattam-erp-db`, deploys `tavattam-erp-api`, attaches the production runtime secrets, deploys `tavattam-erp`, verifies smoke tests, and opens `MAINTENANCE_GATE`.
 3. After the first production release succeeds, remove `PRODUCTION_BOOTSTRAP_APPROVED` (and `BOOTSTRAP_ADMIN_PASSWORD_PROD` if used) from GitHub Repository Secrets.
 
 Never commit actual secret values to Git or print them in CI logs.
@@ -119,7 +119,7 @@ Never commit actual secret values to Git or print them in CI logs.
 - Generate a new migration: `npm run db:generate`
 - Test locally: `npm run db:migrate:local` and `npm run db:verify:migrations:isolated`
 - Manual remote migration (emergency only): `npm run db:migrate:dev` or `npm run db:migrate:prod`
-- `scripts/create-release-backup.mjs` automatically exports D1 SQL + SHA-256 checksum + manifest + referenced R2 objects into `g2c-construction-backups-dev` (or `g2c-construction-backups`) **before** any pending remote migration is applied.
+- `scripts/create-release-backup.mjs` automatically exports D1 SQL + SHA-256 checksum + manifest + referenced R2 objects into `tavattam-erp-backups-dev` (or `tavattam-erp-backups`) **before** any pending remote migration is applied.
 
 ---
 
@@ -131,8 +131,8 @@ Never commit actual secret values to Git or print them in CI logs.
   npx wrangler rollback <VERSION_ID> --config apps/api/wrangler.jsonc --env production
   npx wrangler rollback <VERSION_ID> --config apps/web/wrangler.jsonc --env production
   ```
-- **Database Recovery**: Never automatically reverse destructive migrations. Download `releases/<releaseId>/database.sql`, `database.sha256`, and `manifest.json` from `g2c-construction-backups` (or `-dev`), verify the SHA-256 checksum, and restore into a disposable D1 target for validation before cutting over.
+- **Database Recovery**: Never automatically reverse destructive migrations. Download `releases/<releaseId>/database.sql`, `database.sha256`, and `manifest.json` from `tavattam-erp-backups` (or `-dev`), verify the SHA-256 checksum, and restore into a disposable D1 target for validation before cutting over.
 - **Maintenance Gate Stuck in `DRAINING`/`MAINTENANCE`**: Inspect, recover stale leases, or reopen via `POST /api/internal/maintenance` with `Authorization: Bearer <RELEASE_CONTROL_SECRET>` and `{"action":"status"}`, `{"action":"recover", ...}`, or `{"action":"open"}`. Operational `/api/*` routes remain protected in `MAINTENANCE` until smoke tests pass; `/api/health`, `/api/internal/maintenance`, recovery logins, and `/api/admin/reset-data` remain accessible.
 - **Deployment Blocked by Safeguard**: Check `npm run verify:deployment -- --environment <dev|production> --branch <dev|main>` to confirm branch, Worker names, D1 IDs, R2 buckets, and `WEB_ORIGIN` match `scripts/deployment-targets.mjs`.
 - **Testing Super Admin Password Reset**: Run `npm run admin:reset:dev` in an interactive terminal to securely reset the registered `SUPER_ADMIN` password (automatically selects the current registered `SUPER_ADMIN` email, or pass `--email <email>`) in `tavattam-erp-db-dev` via masked input, revoke active sessions, and verify authentication against `https://tavattam-erp-dev.paperooffice.workers.dev`. Production and previous-account databases are strictly blocked.
-- **Production Super Admin Password Reset**: Run `npm run admin:reset:prod` in an interactive terminal to securely reset the registered production `SUPER_ADMIN` password in `g2c-construction-db` (`f7624b19-2395-48d7-963b-fee4d369e3e8`). Requires typing the explicit confirmation phrase `RESET PRODUCTION SUPER ADMIN` and entering/confirming the password via masked input, revokes active sessions, audits `PROD_ADMIN_PASSWORD_RECOVERY`, and verifies authentication against `https://g2c-construction.go2clients.workers.dev`. Testing and legacy Tavattam databases are strictly blocked.
+- **Production Super Admin Password Reset**: Run `npm run admin:reset:prod` in an interactive terminal to securely reset the registered production `SUPER_ADMIN` password in `tavattam-erp-db` (`7a181799-1495-4061-9b05-68be2a5a5a9b79`). Requires typing the explicit confirmation phrase `RESET PRODUCTION SUPER ADMIN` and entering/confirming the password via masked input, revokes active sessions, audits `PROD_ADMIN_PASSWORD_RECOVERY`, and verifies authentication against `https://tavattam-erp.paperooffice.workers.dev`. Testing and legacy databases are strictly blocked.

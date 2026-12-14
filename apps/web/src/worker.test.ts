@@ -246,11 +246,11 @@ describe("Environment Isolation & Binding Verification", () => {
     expect(devService).toBeDefined();
     expect(devService.service).toBe("tavattam-erp-api-dev");
 
-    // Verify Production environment calls only g2c-construction-api
+    // Verify Production environment calls only tavattam-erp-api
     const prodService = webConfig.env.production.services.find((s: any) => s.binding === "API");
-    expect(webConfig.env.production.name).toBe("g2c-construction");
+    expect(webConfig.env.production.name).toBe("tavattam-erp");
     expect(prodService).toBeDefined();
-    expect(prodService.service).toBe("g2c-construction-api");
+    expect(prodService.service).toBe("tavattam-erp-api");
 
     // Verify NO D1 database or R2 bucket bindings on the frontend worker
     expect(webConfig.d1_databases).toBeUndefined();
@@ -276,12 +276,12 @@ describe("Environment Isolation & Binding Verification", () => {
 
     // Production API Worker uses live D1 and live R2
     const prodD1 = apiConfig.env.production.d1_databases.find((d: any) => d.binding === "DB");
-    expect(apiConfig.env.production.name).toBe("g2c-construction-api");
-    expect(apiConfig.env.production.vars.WEB_ORIGIN).toBe("https://g2c-construction.go2clients.workers.dev");
-    expect(prodD1.database_name).toBe("g2c-construction-db");
-    expect(prodD1.database_id).toBe("f7624b19-2395-48d7-963b-fee4d369e3e8");
+    expect(apiConfig.env.production.name).toBe("tavattam-erp-api");
+    expect(apiConfig.env.production.vars.WEB_ORIGIN).toBe("https://tavattam-erp.paperooffice.workers.dev");
+    expect(prodD1.database_name).toBe("tavattam-erp-db");
+    expect(prodD1.database_id).toBe("7a181799-1495-4061-9b05-68be2a5a9b79");
     const prodR2 = apiConfig.env.production.r2_buckets.find((r: any) => r.binding === "DOCUMENTS");
-    expect(prodR2.bucket_name).toBe("g2c-construction-assets");
+    expect(prodR2.bucket_name).toBe("tavattam-erp-assets");
     expect(devD1.database_id).not.toBe(prodD1.database_id);
     expect(devR2.bucket_name).not.toBe(prodR2.bucket_name);
   });

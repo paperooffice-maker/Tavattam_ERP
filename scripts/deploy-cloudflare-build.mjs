@@ -16,12 +16,12 @@ const targets = {
   "api:production": {
     branch: "main",
     config: "apps/api/wrangler.jsonc",
-    worker: "g2c-construction-api",
+    worker: "tavattam-erp-api",
   },
   "web:production": {
     branch: "main",
     config: "apps/web/wrangler.jsonc",
-    worker: "g2c-construction",
+    worker: "tavattam-erp",
   },
 };
 

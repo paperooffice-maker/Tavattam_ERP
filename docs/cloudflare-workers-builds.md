@@ -14,7 +14,7 @@ Deploy command for the `dev` production branch on `tavattam-erp-api-dev`:
 npm run release:dev
 ```
 
-Deploy command for the `main` production branch on `g2c-construction-api`:
+Deploy command for the `main` production branch on `tavattam-erp-api`:
 
 ```text
 npm run release:production
@@ -29,7 +29,7 @@ Set these non-secret variables separately on the `dev` and `main` Workers Builds
 ```text
 WORKERS_CI_BRANCH=dev                 # dev configuration
 WORKERS_CI_BRANCH=main                # main configuration
-REQUIRE_GOOGLE_MAPS_API_KEY=true
+REQUIRE_GOOGLE_MAPS_API_KEY=false  # Maps remains optional until Google billing is enabled
 ```
 
 Set the matching build-time secret:

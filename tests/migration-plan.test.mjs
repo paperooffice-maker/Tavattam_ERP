@@ -5,8 +5,8 @@ import { getMigrationPlan, duplicatePrefixes, readJournalTags, readMigrationName
 describe("release migration plan", () => {
   it("preserves the repository migration order and identifies duplicate prefixes", () => {
     const names = readMigrationNames();
-    assert.equal(names.length, 126);
-    assert.deepEqual(names.slice(-2), ["0120_labour_fine_backup_revision_triggers.sql", "0121_erp_restore_request_expiry_index.sql"]);
+    assert.equal(names.length, 128);
+    assert.deepEqual(names.slice(-2), ["0122_erp_reset_without_backup.sql", "0123_repair_erp_reset_backup_id.sql"]);
     assert.ok(names.indexOf("0119_backfill_direct_labour_fines.sql") < names.indexOf("0120_labour_fine_backup_revision_triggers.sql"));
     assert.deepEqual(duplicatePrefixes(names).map((group) => group.prefix), [56, 57, 58, 70]);
   });

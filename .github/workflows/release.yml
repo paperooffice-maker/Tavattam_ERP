@@ -48,7 +48,7 @@ jobs:
       - run: npm run build:web
         env:
           WORKERS_CI_BRANCH: ${{ github.ref_name }}
-          REQUIRE_GOOGLE_MAPS_API_KEY: ${{ github.ref_name == 'main' && 'true' || 'false' }}
+          REQUIRE_GOOGLE_MAPS_API_KEY: "false"
           VITE_GOOGLE_MAPS_API_KEY: ${{ secrets[format('VITE_GOOGLE_MAPS_API_KEY_{0}', github.ref_name == 'main' && 'PROD' || 'DEV')] }}
       - run: npm run db:verify:migrations:isolated
       - name: Verify branch resource mapping
@@ -148,7 +148,7 @@ jobs:
       - run: npm run build:web
         env:
           WORKERS_CI_BRANCH: main
-          REQUIRE_GOOGLE_MAPS_API_KEY: "true"
+          REQUIRE_GOOGLE_MAPS_API_KEY: "false"
           VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY_PROD }}
           VITE_DEMO_QUICK_LOGIN_ENABLED: "false"
       - name: Verify production credentials and migration preflight

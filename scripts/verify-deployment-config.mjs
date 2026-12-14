@@ -24,10 +24,6 @@ function assertEqual(actual, expected, label) {
 
 if (!Object.hasOwn(targets, environment)) fail("--environment must be exactly dev or production");
 
-if (environment === "production") {
-  fail("production infrastructure is not provisioned; production verification and release are disabled until the production phases");
-}
-
 const target = targets[environment];
 const other = targets[environment === "dev" ? "production" : "dev"];
 assertEqual(branch, target.branch, `${environment} deployment branch`);

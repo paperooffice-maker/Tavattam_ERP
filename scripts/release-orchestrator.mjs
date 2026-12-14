@@ -94,6 +94,26 @@ async function fetchOk(url, label) {
   return response;
 }
 
+async function waitForApiReady(target, attempts = 6) {
+  let lastError;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      const response = await fetch(`${target.apiUrl}/api/health`, { signal: AbortSignal.timeout(30_000) });
+      if (response.ok) {
+        const health = await response.json();
+        if (health.database === "ok" && health.deployment === target.deployEnvironment) return health;
+        lastError = new Error(`API health check mismatch: ${JSON.stringify(health)}`);
+      } else {
+        lastError = new Error(`API health returned HTTP ${response.status}`);
+      }
+    } catch (error) {
+      lastError = error;
+    }
+    if (attempt < attempts - 1) await new Promise((resolveDelay) => setTimeout(resolveDelay, 2 ** attempt * 1_000));
+  }
+  fail(`API Worker did not become ready after deployment: ${lastError instanceof Error ? lastError.message : lastError}`);
+}
+
 async function maintenanceControl(target, action, input) {
   const secret = process.env.RELEASE_CONTROL_SECRET;
   if (!secret) fail("RELEASE_CONTROL_SECRET is required for the external maintenance gate");
@@ -282,6 +302,7 @@ async function main() {
         }
       }
 
+      await waitForApiReady(target);
       await maintenanceControl(target, "begin", { owner: releaseId });
       await maintenanceControl(target, "activate");
       run(process.execPath, ["scripts/deploy-cloudflare-build.mjs", "web", environment], { env: releaseEnv });

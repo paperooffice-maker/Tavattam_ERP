@@ -95,8 +95,6 @@ jobs:
           test -n "$CLOUDFLARE_ACCOUNT_ID"
           test -n "$RELEASE_CONTROL_SECRET"
           npm run release:preflight:dev
-          npx wrangler deployments list --env dev --config apps/api/wrangler.jsonc --json >/dev/null
-          npx wrangler deployments list --env dev --config apps/web/wrangler.jsonc --json >/dev/null
       - name: Require explicit release automation enablement
         run: |
           if [ "${RELEASE_AUTOMATION_ENABLED}" != "true" ]; then

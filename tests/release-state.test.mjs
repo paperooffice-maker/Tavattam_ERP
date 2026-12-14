@@ -45,6 +45,75 @@ describe("interpretWorkerDeploymentCheck", () => {
 });
 
 describe("determineReleaseMode", () => {
+  it("bootstraps testing when D1 is initialized but both Workers are missing", () => {
+    const migratedDb = classifyDatabaseObjects(["d1_migrations", "users"]);
+    assert.deepEqual(
+      determineReleaseMode({
+        environment: "dev",
+        apiWorkerExists: false,
+        webWorkerExists: false,
+        database: migratedDb,
+        bootstrapApproved: false,
+      }),
+      { mode: "bootstrap", reason: "initial-testing-bootstrap" },
+    );
+  });
+
+  it("uses normal testing release when both Workers exist", () => {
+    const migratedDb = classifyDatabaseObjects(["d1_migrations", "users"]);
+    assert.deepEqual(
+      determineReleaseMode({
+        environment: "dev",
+        apiWorkerExists: true,
+        webWorkerExists: true,
+        database: migratedDb,
+        bootstrapApproved: false,
+      }),
+      { mode: "normal", reason: "testing-initialized" },
+    );
+  });
+
+  it("supports testing recovery when only the API Worker exists", () => {
+    const migratedDb = classifyDatabaseObjects(["d1_migrations", "users"]);
+    assert.deepEqual(
+      determineReleaseMode({
+        environment: "dev",
+        apiWorkerExists: true,
+        webWorkerExists: false,
+        database: migratedDb,
+        bootstrapApproved: false,
+      }),
+      { mode: "bootstrap", reason: "partial-testing-bootstrap-recovery" },
+    );
+  });
+
+  it("fails closed when only the frontend Worker exists", () => {
+    const migratedDb = classifyDatabaseObjects(["d1_migrations", "users"]);
+    assert.throws(
+      () => determineReleaseMode({
+        environment: "dev",
+        apiWorkerExists: false,
+        webWorkerExists: true,
+        database: migratedDb,
+        bootstrapApproved: false,
+      }),
+      /frontend Worker exists while the API Worker is missing/i,
+    );
+  });
+
+  it("fails closed for testing databases without a migration ledger", () => {
+    assert.throws(
+      () => determineReleaseMode({
+        environment: "dev",
+        apiWorkerExists: false,
+        webWorkerExists: false,
+        database: classifyDatabaseObjects(["users"]),
+        bootstrapApproved: false,
+      }),
+      /missing d1_migrations/i,
+    );
+  });
+
   it("requires explicit bootstrap approval for initial empty production deployment", () => {
     const emptyDb = classifyDatabaseObjects([]);
     assert.throws(
@@ -137,6 +206,18 @@ describe("collectProductionRuntimeSecrets", () => {
       SESSION_PEPPER: "pepper-value",
       RELEASE_CONTROL_SECRET: "control-value",
       MOBILE_RELEASE_UPLOAD_SECRET: "upload-value",
+    });
+  });
+
+  it("maps testing secrets without requiring production bootstrap secrets", () => {
+    const secrets = collectProductionRuntimeSecrets(
+      { SESSION_PEPPER: "dev-pepper", RELEASE_CONTROL_SECRET: "dev-control" },
+      [],
+      "dev",
+    );
+    assert.deepEqual(secrets, {
+      SESSION_PEPPER: "dev-pepper",
+      RELEASE_CONTROL_SECRET: "dev-control",
     });
   });
 });

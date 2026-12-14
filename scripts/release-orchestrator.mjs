@@ -256,7 +256,7 @@ async function main() {
 
   if (releaseMode.mode === "bootstrap") {
     const existingSecretNames = apiWorkerExists ? listWorkerSecretNames(environment) : [];
-    const runtimeSecrets = collectProductionRuntimeSecrets(process.env, existingSecretNames);
+    const runtimeSecrets = collectProductionRuntimeSecrets(process.env, existingSecretNames, environment);
 
     try {
       if (database.hasD1Migrations && plan.pending.length > 0) {
@@ -290,7 +290,7 @@ async function main() {
       console.log(JSON.stringify({ phase: "release-complete", mode: "bootstrap", environment, releaseId, migrationCount: afterRows.length, mobileReleaseSignal: "release-complete" }, null, 2));
       return;
     } catch (error) {
-      console.error("Initial production bootstrap failed; inspect maintenance gate and partial state before retrying.");
+      console.error(`Initial ${environment} bootstrap failed; inspect maintenance gate and partial state before retrying.`);
       throw error;
     }
   }

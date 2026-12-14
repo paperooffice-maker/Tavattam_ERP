@@ -66,6 +66,17 @@ export function determineReleaseMode({
         "Testing database is missing d1_migrations; refusing automatic release.",
       );
     }
+    if (!apiWorkerExists && !webWorkerExists) {
+      return { mode: "bootstrap", reason: "initial-testing-bootstrap" };
+    }
+    if (apiWorkerExists && !webWorkerExists) {
+      return { mode: "bootstrap", reason: "partial-testing-bootstrap-recovery" };
+    }
+    if (!apiWorkerExists && webWorkerExists) {
+      throw new Error(
+        "Inconsistent testing state: the frontend Worker exists while the API Worker is missing; resolve manually before releasing.",
+      );
+    }
     return { mode: "normal", reason: "testing-initialized" };
   }
 
@@ -108,12 +119,13 @@ export function determineReleaseMode({
  * Collects production Worker runtime secrets from the CI environment without
  * logging secret values.
  */
-export function collectProductionRuntimeSecrets(env, existingSecretNames = []) {
+export function collectProductionRuntimeSecrets(env, existingSecretNames = [], environment = "production") {
   const existing = new Set(existingSecretNames);
   const secrets = {};
+  const isProduction = environment === "production";
 
   const requiredMappings = [
-    ["SESSION_PEPPER", env.SESSION_PEPPER_PROD || env.SESSION_PEPPER],
+    ["SESSION_PEPPER", isProduction ? env.SESSION_PEPPER_PROD || env.SESSION_PEPPER : env.SESSION_PEPPER],
     ["RELEASE_CONTROL_SECRET", env.RELEASE_CONTROL_SECRET],
   ];
   const missing = [];
@@ -122,7 +134,11 @@ export function collectProductionRuntimeSecrets(env, existingSecretNames = []) {
     if (trimmed) {
       secrets[targetName] = trimmed;
     } else if (!existing.has(targetName)) {
-      missing.push(targetName === "SESSION_PEPPER" ? "SESSION_PEPPER_PROD" : "RELEASE_CONTROL_SECRET_PROD");
+      missing.push(
+        targetName === "SESSION_PEPPER"
+          ? isProduction ? "SESSION_PEPPER_PROD" : "SESSION_PEPPER"
+          : isProduction ? "RELEASE_CONTROL_SECRET_PROD" : "RELEASE_CONTROL_SECRET",
+      );
     }
   }
   if (missing.length > 0) {

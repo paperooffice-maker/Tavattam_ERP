@@ -2,7 +2,7 @@
   "commit": "49e84ad22ed9155b928f59965c99e173f1960890",
   "runId": "01a27f3c-8bf4-70cf-b752-13d4a4163f52",
   "mode": "ota",
-  "status": "dispatched",
+  "status": "success",
   "url": "",
-  "updatedAt": "2026-12-16T14:23:24.723Z"
+  "updatedAt": "2026-12-16T14:25:17.524Z"
 }

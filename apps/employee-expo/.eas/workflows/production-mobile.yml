@@ -76,25 +76,42 @@ jobs:
           APK_PATH: ${{ steps.download_build.outputs.artifact_path }}
         run: |
           set -euo pipefail
-          test -s "$APK_PATH"
-          AAPT=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name aapt 2>/dev/null | sort -V | tail -1)
-          APKSIGNER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -1)
-          test -n "$AAPT" && test -n "$APKSIGNER"
-          BADGING=$("$AAPT" dump badging "$APK_PATH")
+          fail() { echo "ERROR: $1" >&2; exit 1; }
+          [ -n "${APK_PATH:-}" ] || fail "eas/download_build did not provide artifact_path"
+          [ -f "$APK_PATH" ] || fail "downloaded APK path is not a regular file: $APK_PATH"
+          [ -s "$APK_PATH" ] || fail "downloaded APK file is empty: $APK_PATH"
+          [ -n "${EXPECTED_COMMIT:-}" ] || fail "EXPECTED_COMMIT is missing"
+          printf '%s' "$EXPECTED_COMMIT" | grep -Eq '^[0-9a-fA-F]{40}$' || fail "EXPECTED_COMMIT is not a 40-character commit SHA"
+          [ -n "${API_URL:-}" ] || fail "API_URL is missing"
+          [ -n "${EXPECTED_ANDROID_CERT_FINGERPRINT:-}" ] || fail "EXPECTED_ANDROID_CERT_FINGERPRINT is missing"
+          [ -n "${MOBILE_RELEASE_UPLOAD_SECRET:-}" ] || fail "MOBILE_RELEASE_UPLOAD_SECRET is missing"
+          BUILD_TOOLS_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/build-tools"
+          [ -d "$BUILD_TOOLS_DIR" ] || fail "Android build-tools directory is missing: $BUILD_TOOLS_DIR"
+          AAPT=$(find "$BUILD_TOOLS_DIR" -type f -name aapt 2>/dev/null | sort -V | tail -1 || true)
+          APKSIGNER=$(find "$BUILD_TOOLS_DIR" -type f -name apksigner 2>/dev/null | sort -V | tail -1 || true)
+          [ -n "$AAPT" ] || fail "aapt is missing from the sdk-52 runner"
+          [ -x "$AAPT" ] || fail "aapt is not executable"
+          [ -n "$APKSIGNER" ] || fail "apksigner is missing from the sdk-52 runner"
+          [ -x "$APKSIGNER" ] || fail "apksigner is not executable"
+          BADGING=$("$AAPT" dump badging "$APK_PATH" 2>/dev/null) || fail "aapt could not read the downloaded APK"
           PACKAGE_ID=$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
           VERSION_CODE=$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p")
           VERSION_NAME=$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p")
-          test "$PACKAGE_ID" = "com.tavattam.erp.tracking"
-          test -n "$VERSION_CODE" && test -n "$VERSION_NAME"
-          CERT_INFO=$("$APKSIGNER" verify --print-certs "$APK_PATH")
+          [ "$PACKAGE_ID" = "com.tavattam.erp.tracking" ] || fail "APK package mismatch; expected com.tavattam.erp.tracking"
+          [ -n "$VERSION_CODE" ] || fail "APK versionCode metadata is missing"
+          [ -n "$VERSION_NAME" ] || fail "APK versionName metadata is missing"
+          printf '%s' "$VERSION_CODE" | grep -Eq '^[0-9]+$' || fail "APK versionCode is not numeric"
+          CERT_INFO=$("$APKSIGNER" verify --print-certs "$APK_PATH" 2>/dev/null) || fail "apksigner could not verify the APK"
           ACTUAL_FINGERPRINT=$(printf '%s\n' "$CERT_INFO" | sed -n "s/.*SHA-256 digest:\s*//p" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
           EXPECTED_FINGERPRINT=$(printf '%s' "$EXPECTED_ANDROID_CERT_FINGERPRINT" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
-          test -n "$ACTUAL_FINGERPRINT" && test -n "$EXPECTED_FINGERPRINT" && test "$ACTUAL_FINGERPRINT" = "$EXPECTED_FINGERPRINT"
+          [ -n "$ACTUAL_FINGERPRINT" ] || fail "APK signing certificate SHA-256 fingerprint is missing"
+          [ "$ACTUAL_FINGERPRINT" = "$EXPECTED_FINGERPRINT" ] || fail "APK signing certificate fingerprint mismatch"
           CHECKSUM=$(sha256sum "$APK_PATH" | awk '{print $1}')
-          CURRENT_VERSION=$(curl -fsS "$API_URL/api/mobile/version?platform=android" | node -e 'let t="";process.stdin.on("data",c=>t+=c);process.stdin.on("end",()=>{const d=JSON.parse(t);process.stdout.write(String(Number(d.latestVersionCode||0)));})')
-          test "$VERSION_CODE" -gt "$CURRENT_VERSION"
-          test -n "$MOBILE_RELEASE_UPLOAD_SECRET"
-          curl -fsS -X POST \
+          [ -n "$CHECKSUM" ] || fail "Could not calculate APK SHA-256 checksum"
+          CURRENT_VERSION=$(curl -fsS --max-time 30 "$API_URL/api/mobile/version?platform=android" | node -e 'let t="";process.stdin.on("data",c=>t+=c);process.stdin.on("end",()=>{try{const d=JSON.parse(t);const v=Number(d.latestVersionCode||0);if(!Number.isInteger(v)||v<0)process.exit(1);process.stdout.write(String(v));}catch{process.exit(1);}})') || fail "Production release API version check failed"
+          printf '%s' "$CURRENT_VERSION" | grep -Eq '^[0-9]+$' || fail "Production API returned invalid latestVersionCode"
+          [ "$VERSION_CODE" -gt "$CURRENT_VERSION" ] || fail "APK versionCode $VERSION_CODE is not greater than production versionCode $CURRENT_VERSION"
+          UPLOAD_STATUS=$(curl -sS --max-time 60 -o /tmp/tavattam-apk-upload-response -w '%{http_code}' -X POST \
             -H "Authorization: Bearer $MOBILE_RELEASE_UPLOAD_SECRET" \
             -F "apk=@$APK_PATH;type=application/vnd.android.package-archive" \
             -F "versionCode=$VERSION_CODE" \
@@ -103,5 +120,9 @@ jobs:
             -F "certFingerprint=$ACTUAL_FINGERPRINT" \
             -F "sourceCommit=$EXPECTED_COMMIT" \
             -F "releaseEnvironment=production" \
-            "$API_URL/api/mobile/release/upload"
+            "$API_URL/api/mobile/release/upload") || fail "Production release API upload request failed"
+          case "$UPLOAD_STATUS" in
+            2[0-9][0-9]) ;;
+            *) fail "Production release API rejected APK (HTTP $UPLOAD_STATUS)" ;;
+          esac
           echo "APK v${VERSION_CODE} staged; protected approval is still required before publication. Checksum: ${CHECKSUM}"

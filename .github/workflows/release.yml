@@ -207,14 +207,19 @@ jobs:
       - name: Require Expo authentication
         run: test -n "$EXPO_TOKEN"
       - name: Check existing dispatch reservation
+        id: check_dispatch
         run: node scripts/check-expo-dispatch-state.mjs
       - name: Dispatch exact deployed commit to Expo
         id: expo_dispatch
+        if: steps.check_dispatch.outputs.dispatch_required == 'true'
         run: node scripts/dispatch-expo-production.mjs
       - name: Report Expo dispatch
         if: always()
         run: |
           echo "### Production mobile dispatch" >> "$GITHUB_STEP_SUMMARY"
           echo "- Commit: $DEPLOYED_COMMIT" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ steps.check_dispatch.outputs.dispatch_required }}" = "false" ]; then
+            echo "- APK dispatch skipped — already dispatched for this commit." >> "$GITHUB_STEP_SUMMARY"
+          fi
           echo "- Expo workflow run: ${{ steps.expo_dispatch.outputs.expo_workflow_run_id || 'not dispatched' }}" >> "$GITHUB_STEP_SUMMARY"
 

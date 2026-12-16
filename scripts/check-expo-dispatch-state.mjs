@@ -1,3 +1,5 @@
+import fs from "node:fs";
+
 const token = process.env.GITHUB_TOKEN;
 const repository = process.env.GITHUB_REPOSITORY;
 const commit = process.env.DEPLOYED_COMMIT;
@@ -7,6 +9,12 @@ const currentAttempt = Number(process.env.GITHUB_RUN_ATTEMPT || "1");
 function fail(message) {
   console.error(`Expo dispatch state check failed: ${message}`);
   process.exit(1);
+}
+
+function setDispatchRequired(value) {
+  const outputPath = process.env.GITHUB_OUTPUT;
+  if (!outputPath) fail("GITHUB_OUTPUT is required.");
+  fs.appendFileSync(outputPath, `dispatch_required=${value}\n`);
 }
 
 if (!token) fail("GITHUB_TOKEN is required.");
@@ -48,9 +56,15 @@ for (const run of runsPayload.workflow_runs) {
     const dispatchJob = jobs.find((job) => job.name === "Dispatch production Expo APK");
     if (!dispatchJob) continue;
     if (dispatchJob.conclusion === "skipped") continue;
+    if (dispatchJob.conclusion === "success") {
+      setDispatchRequired("false");
+      console.log(`APK dispatch skipped — already dispatched for this commit.`);
+      process.exit(0);
+    }
     console.error(`A prior production Expo dispatch job exists for ${commit} (run ${runId}${attempt ? ` attempt ${attempt}` : ""}); dispatch is blocked to prevent duplication.`);
     process.exit(2);
   }
 }
 
+setDispatchRequired("true");
 console.log(`No prior production Expo dispatch job found for ${commit}.`);

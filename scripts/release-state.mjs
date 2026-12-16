@@ -162,3 +162,14 @@ export function collectProductionRuntimeSecrets(env, existingSecretNames = [], e
 
   return secrets;
 }
+
+export function collectMissingProductionUploadSecret(env, existingSecretNames = [], environment = "production") {
+  if (environment !== "production" || existingSecretNames.includes("MOBILE_RELEASE_UPLOAD_SECRET")) return {};
+  const value = typeof env.MOBILE_RELEASE_UPLOAD_SECRET_PROD === "string"
+    ? env.MOBILE_RELEASE_UPLOAD_SECRET_PROD.trim()
+    : typeof env.MOBILE_RELEASE_UPLOAD_SECRET === "string"
+      ? env.MOBILE_RELEASE_UPLOAD_SECRET.trim()
+      : "";
+  if (!value) throw new Error("Missing required production runtime secret: MOBILE_RELEASE_UPLOAD_SECRET_PROD");
+  return { MOBILE_RELEASE_UPLOAD_SECRET: value };
+}

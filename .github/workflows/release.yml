@@ -156,6 +156,7 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$CLOUDFLARE_ACCOUNT_ID"
           test -n "$RELEASE_CONTROL_SECRET"
+          test -n "$MOBILE_RELEASE_UPLOAD_SECRET_PROD"
           npm run release:preflight:production
       - name: Require explicit release automation enablement
         run: |

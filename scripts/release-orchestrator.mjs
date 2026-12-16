@@ -7,6 +7,7 @@ import { getMigrationPlan, readMigrationNames, validateMigrationPlan } from "./m
 import {
   classifyDatabaseObjects,
   collectProductionRuntimeSecrets,
+  collectMissingProductionUploadSecret,
   determineReleaseMode,
   interpretWorkerDeploymentCheck,
 } from "./release-state.mjs";
@@ -291,7 +292,11 @@ async function main() {
 
   if (releaseMode.mode === "bootstrap") {
     const existingSecretNames = apiWorkerExists ? listWorkerSecretNames(environment) : [];
-    const runtimeSecrets = collectProductionRuntimeSecrets(process.env, existingSecretNames, environment);
+    const runtimeSecrets = {
+      ...collectProductionRuntimeSecrets(process.env, existingSecretNames, environment),
+      ...collectMissingProductionUploadSecret(process.env, existingSecretNames, environment),
+    };
+    if (existingSecretNames.includes("MOBILE_RELEASE_UPLOAD_SECRET")) delete runtimeSecrets.MOBILE_RELEASE_UPLOAD_SECRET;
 
     try {
       if (database.hasD1Migrations && plan.pending.length > 0) {
@@ -311,7 +316,7 @@ async function main() {
       uploadWorkerSecrets(environment, runtimeSecrets);
 
       const attachedSecrets = new Set(listWorkerSecretNames(environment));
-      for (const requiredSecret of ["SESSION_PEPPER", "RELEASE_CONTROL_SECRET"]) {
+      for (const requiredSecret of ["SESSION_PEPPER", "RELEASE_CONTROL_SECRET", "MOBILE_RELEASE_UPLOAD_SECRET"]) {
         if (!attachedSecrets.has(requiredSecret)) {
           fail(`required production runtime secret ${requiredSecret} is not attached to ${target.apiWorker}`);
         }
@@ -335,7 +340,9 @@ async function main() {
   // The release controller authenticates against the Worker secret. Keep the
   // deployed value aligned with the protected GitHub Actions secret before
   // opening the maintenance gate, including for existing environments.
-  uploadWorkerSecrets(environment, { RELEASE_CONTROL_SECRET: process.env.RELEASE_CONTROL_SECRET });
+  const existingSecretNames = listWorkerSecretNames(environment);
+  const missingUploadSecret = collectMissingProductionUploadSecret(process.env, existingSecretNames, environment);
+  uploadWorkerSecrets(environment, { RELEASE_CONTROL_SECRET: process.env.RELEASE_CONTROL_SECRET, ...missingUploadSecret });
   await drainMaintenance(target, releaseId);
 
   try {
@@ -351,6 +358,10 @@ async function main() {
 
     const releaseEnv = { WORKERS_CI_BRANCH: branch, RELEASE_DATABASE_VERIFIED: "true", RELEASE_ID: releaseId };
     run(process.execPath, ["scripts/deploy-cloudflare-build.mjs", "api", environment], { env: releaseEnv });
+    const attachedSecrets = new Set(listWorkerSecretNames(environment));
+    for (const requiredSecret of ["SESSION_PEPPER", "RELEASE_CONTROL_SECRET", "MOBILE_RELEASE_UPLOAD_SECRET"]) {
+      if (!attachedSecrets.has(requiredSecret)) fail(`required production runtime secret ${requiredSecret} is not attached to ${target.apiWorker}`);
+    }
     const apiHealthRes = await fetchOk(`${target.apiUrl}/api/health`, "API health check");
     const apiHealth = await apiHealthRes.json();
     if (apiHealth.database !== "ok" || apiHealth.deployment !== target.deployEnvironment) {

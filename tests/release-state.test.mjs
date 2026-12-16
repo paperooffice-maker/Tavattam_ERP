@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   classifyDatabaseObjects,
   collectProductionRuntimeSecrets,
+  collectMissingProductionUploadSecret,
   determineReleaseMode,
   interpretWorkerDeploymentCheck,
 } from "../scripts/release-state.mjs";
@@ -219,5 +220,36 @@ describe("collectProductionRuntimeSecrets", () => {
       SESSION_PEPPER: "dev-pepper",
       RELEASE_CONTROL_SECRET: "dev-control",
     });
+  });
+});
+
+describe("collectMissingProductionUploadSecret", () => {
+  it("maps the protected production secret when the Worker secret is missing", () => {
+    assert.deepEqual(
+      collectMissingProductionUploadSecret(
+        { MOBILE_RELEASE_UPLOAD_SECRET_PROD: "upload-value" },
+        [],
+        "production",
+      ),
+      { MOBILE_RELEASE_UPLOAD_SECRET: "upload-value" },
+    );
+  });
+
+  it("preserves an existing Worker upload secret", () => {
+    assert.deepEqual(
+      collectMissingProductionUploadSecret(
+        { MOBILE_RELEASE_UPLOAD_SECRET_PROD: "replacement-value" },
+        ["MOBILE_RELEASE_UPLOAD_SECRET"],
+        "production",
+      ),
+      {},
+    );
+  });
+
+  it("fails closed when the production upload secret is unavailable", () => {
+    assert.throws(
+      () => collectMissingProductionUploadSecret({}, [], "production"),
+      /MOBILE_RELEASE_UPLOAD_SECRET_PROD/,
+    );
   });
 });

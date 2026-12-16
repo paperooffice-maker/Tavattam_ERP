@@ -172,49 +172,9 @@ app.use("/api/*", async (context, next) => {
   }
   return await next();
 });
-const PRELOADED_EXPENSE_TYPES = [
-  { name: "Salary", code: "SALARY", description: "Employee salaries and payroll" },
-  { name: "Transport", code: "TRANSPORT", description: "Transportation, fuel and travel" },
-  { name: "Petty Cash", code: "PETTY_CASH", description: "Petty cash and daily miscellaneous expenses" },
-  { name: "Materials", code: "MATERIALS", description: "Raw materials and supplies" },
-  { name: "Maintenance", code: "MAINTENANCE", description: "Repairs, service and maintenance" },
-  { name: "Others", code: "OTHERS", description: "Other general expenses" },
-];
-
-async function ensurePreloadedExpenseTypes(db: any) {
-  try {
-    for (const item of PRELOADED_EXPENSE_TYPES) {
-      const existing = await db
-        .prepare(
-          "SELECT id, is_active FROM expense_types WHERE LOWER(TRIM(name)) = LOWER(?) OR LOWER(TRIM(code)) = LOWER(?)",
-        )
-        .bind(item.name, item.code)
-        .first();
-
-      if (!existing) {
-        const id = `et_${item.code.toLowerCase()}`;
-        await db
-          .prepare(
-            "INSERT OR IGNORE INTO expense_types (id, name, code, description, is_active) VALUES (?, ?, ?, ?, 1)",
-          )
-          .bind(id, item.name, item.code, item.description)
-          .run();
-      } else {
-        await db
-          .prepare("UPDATE expense_types SET name = ?, is_active = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
-          .bind(item.name, existing.id)
-          .run();
-      }
-    }
-  } catch {
-    // Non-blocking in environments without table
-  }
-}
-
 app.use("/api/expense-types", requirePlanFeature("expense_types"));
 app.use("/api/expense-types/*", requirePlanFeature("expense_types"));
 app.get("/api/expense-types", async (context) => {
-  await ensurePreloadedExpenseTypes(context.env.DB);
   const user = context.get("user");
   const isAdminOrAccounts = isAdministrativeRole(user.role) || user.role === "ACCOUNTS";
 

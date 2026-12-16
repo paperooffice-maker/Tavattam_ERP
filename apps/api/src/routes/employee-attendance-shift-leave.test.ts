@@ -97,6 +97,18 @@ function createMockD1(beforeMigration?: string) {
 
 function createTestEnv(beforeMigration?: string) {
   const mockDb = createMockD1(beforeMigration);
+  const hasTable = (name: string) => Boolean(mockDb.raw.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(name));
+  if (hasTable("leave_types")) {
+    mockDb.raw.exec(`
+      INSERT OR IGNORE INTO leave_types
+        (id,name,code,description,annual_allowance,is_paid,allows_half_day,allow_carry_forward,max_carry_forward_days,is_active)
+      VALUES
+        ('lt_cl','Casual Leave','CL','Casual leave for personal matters',12,1,1,0,0,1),
+        ('lt_sl','Sick Leave','SL','Leave for medical/health reasons',12,1,1,1,10,1),
+        ('lt_el','Earned Leave','EL','Annual earned privilege leave',15,1,1,1,30,1),
+        ('lt_lop','Unpaid Leave (LOP)','LOP','Leave without pay',0,0,1,0,0,1);
+    `);
+  }
   const documents = new Map<string, { bytes: ArrayBuffer; type: string }>();
   return {
     DB: mockDb as any,

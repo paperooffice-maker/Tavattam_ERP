@@ -173,12 +173,6 @@ async function commitChange(context: BackupAuditContext, job: Job, lease: string
         AND TRIM((SELECT plan_token FROM "Plan" LIMIT 1))=? THEN 1 ELSE 0 END`).bind(job.id,lease,expectedRevision,current),
       db.prepare(`UPDATE erp_plan_change_jobs SET phase='COMPLETE',effective_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
         business_date=date('now','+330 minutes') WHERE id=?`).bind(job.id),
-      ...(job.requested_plan === "BUSINESS" ? [
-        db.prepare(`INSERT OR IGNORE INTO financial_accounts(id,holder_type,name,available_paise,reserved_paise)
-          VALUES ('company-funds','COMPANY','Company Wallet',0,0)`),
-        db.prepare("INSERT OR IGNORE INTO attendance_settings (id,tracking_enabled,updated_by) VALUES ('default',0,?)").bind(job.actor_id),
-        db.prepare("INSERT OR IGNORE INTO office_attendance_settings (id,updated_by) VALUES ('default',?)").bind(job.actor_id),
-      ] : []),
       db.prepare('UPDATE "Plan" SET plan_token=?').bind(target),
       db.prepare(`INSERT INTO employee_salary_plan_transitions(plan,observed_at,effective_date)
         SELECT requested_plan,effective_at,business_date FROM erp_plan_change_jobs WHERE id=?`).bind(job.id),

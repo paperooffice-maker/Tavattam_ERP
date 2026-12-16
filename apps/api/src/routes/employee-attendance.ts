@@ -1,6 +1,5 @@
 import { hasPlanChangeSchema } from "../services/erp-maintenance.service";
 import { assertIndependentEmploymentAction } from "../lib/employment-authorization";
-import { defaultLeaveTypeStatements, defaultShiftStatement } from "../services/employee-attendance-defaults";
 import { hasDailySalarySettlement } from "../services/standard-salary-settlement.service";
 import { applyDueLeavePolicyChange, prepareRejectedLeaveRelease, readScheduledLeavePolicyChange } from "../services/employee-leave-transitions.service";
 import { hasWorkspaceModule } from "@tavattam/shared";
@@ -529,22 +528,6 @@ async function ensureEmployeeAttendanceTables(db: D1Database) {
         }
       }
     }
-
-    // Seed default shift if none exists
-    try {
-      const shiftCount = await db.prepare("SELECT COUNT(*) as cnt FROM shifts").first<{ cnt: number }>();
-      if (!shiftCount || shiftCount.cnt === 0) {
-        await defaultShiftStatement(db).run();
-      }
-    } catch {}
-
-    // Seed default leave types if none exist
-    try {
-      const ltCount = await db.prepare("SELECT COUNT(*) as cnt FROM leave_types").first<{ cnt: number }>();
-      if (!ltCount || ltCount.cnt === 0) {
-        await db.batch(defaultLeaveTypeStatements(db));
-      }
-    } catch {}
 
     try {
       const eahColsRes = await db.prepare("PRAGMA table_info(employee_attendance_history)").all<{ name: string }>();

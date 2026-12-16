@@ -8,6 +8,7 @@ import type { AppBindings, Env } from "../types";
 import { inWorkspaceRequest } from "./erp-maintenance.service";
 import { PLAN_TOKENS } from "./plan-validator.service";
 import { activeReset, advanceReset, startReset } from "./erp-reset.service";
+import { RESET_DEFAULT_TABLES, VERIFIED_OPERATIONAL_TABLES } from "./erp-reset-registry";
 
 const bindings = env as unknown as Env & { RESET_FIXTURE_MIGRATIONS: D1Migration[] };
 const db = bindings.DB;
@@ -100,6 +101,17 @@ async function advanceToStop(id: string) {
   throw new Error("Reset did not complete");
 }
 
+async function businessCounts() {
+  const classified = [...new Set([...RESET_DEFAULT_TABLES, ...VERIFIED_OPERATIONAL_TABLES])].sort();
+  const existing = new Set((await db.prepare("SELECT name FROM sqlite_schema WHERE type='table'").all<{ name: string }>()).results.map(row => row.name));
+  const tables = classified.filter(table => existing.has(table));
+  const counts = Object.fromEntries(await Promise.all(tables.map(async table => [
+    table,
+    Number((await db.prepare(`SELECT COUNT(*) AS count FROM "${table.replaceAll('"', '""')}"`).first<{ count: number }>("count")) ?? 0),
+  ])));
+  return counts as Record<string, number>;
+}
+
 describe("Safe ERP reset without reset-specific backup", () => {
   beforeAll(fixture, 30_000);
 
@@ -131,6 +143,7 @@ describe("Safe ERP reset without reset-specific backup", () => {
   }, 30_000);
 
   it("executes all five reset stages, preserves backups and only the initiating Super Admin, and resumes after an interrupted file step", async () => {
+    const beforeCounts = await businessCounts();
     const started = await startReset(context, "super", crypto.randomUUID());
     expect((await advanceReset(context, started.id, "super")).phase).toBe("DATABASE");
     const database = await advanceReset(context, started.id, "super");
@@ -149,8 +162,9 @@ describe("Safe ERP reset without reset-specific backup", () => {
       { id: "super", role: "SUPER_ADMIN" },
     ] });
     expect(await db.prepare("SELECT COUNT(*) AS count FROM ledger_entries").first("count")).toBe(0);
-    expect(await db.prepare("SELECT available_paise,reserved_paise FROM financial_accounts WHERE id='company-funds'").first())
-      .toEqual({ available_paise: 0, reserved_paise: 0 });
+    const afterCounts = await businessCounts();
+    expect(Object.values(afterCounts).every(count => count === 0)).toBe(true);
+    console.info(`[reset-test] business counts before=${JSON.stringify(beforeCounts)} after=${JSON.stringify(afterCounts)} restart=${JSON.stringify(await businessCounts())}`);
     expect(await db.prepare("SELECT backup_time FROM erp_backup_lifecycle_settings").first("backup_time")).toBe("03:45");
     expect(await db.prepare("SELECT actor_id,context_json FROM security_audit_logs WHERE id='history'").first())
       .toMatchObject({ actor_id: null, context_json: '{"preResetContext":"[1,2]","preResetActorId":"employee"}' });

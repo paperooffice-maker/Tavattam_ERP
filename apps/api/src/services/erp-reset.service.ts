@@ -1,5 +1,3 @@
-import { getKolkataTodayIso } from "@tavattam/shared";
-import { getEffectivePlan } from "./plan-validator.service";
 import type { ErpResetPhase, ErpResetRecord } from "@tavattam/shared";
 import { ApiError } from "../lib/http";
 import { prepareSecurityAudit } from "../lib/security-audit";
@@ -8,7 +6,6 @@ import type { BackupAuditContext } from "./erp-backup-catalog.service";
 import type { BackupSchemaObject } from "./erp-backup.service";
 import { isOperationalDocument } from "./erp-document-storage";
 import { hasResetSchema } from "./erp-maintenance.service";
-import { resetDefaultStatements } from "./erp-reset-defaults";
 import { getUnclassifiedSchemaTables, RESET_DEFAULT_TABLES, VERIFIED_OPERATIONAL_TABLES } from "./erp-reset-registry";
 
 export type Job = { id: string; actor_id: string; phase: ErpResetPhase; checkpoint: string };
@@ -186,15 +183,10 @@ async function verifyReset(context: BackupAuditContext, job: Job, lease: string,
   }
   const { tables } = await schema(db);
   const results = await db.batch<{ ok: number }>([
-    ...tables.filter(table => VERIFIED_OPERATIONAL_TABLES.has(table)).map(table =>
+    ...tables.filter(table => VERIFIED_OPERATIONAL_TABLES.has(table) || RESET_DEFAULT_TABLES.has(table)).map(table =>
       db.prepare(`SELECT NOT EXISTS(SELECT 1 FROM ${quote(table)} LIMIT 1) AS ok`)),
-    db.prepare(`SELECT (SELECT COUNT(*) FROM financial_accounts)=1 AND EXISTS (
-      SELECT 1 FROM financial_accounts WHERE id='company-funds' AND holder_type='COMPANY' AND available_paise=0 AND reserved_paise=0
-      ) AND EXISTS (SELECT 1 FROM users WHERE role='SUPER_ADMIN' AND id=? AND is_active=1)
-      AND NOT EXISTS (SELECT 1 FROM users WHERE id<>?)
-      AND (SELECT COUNT(*) FROM shifts WHERE id='shift_gen')=1 AND (SELECT COUNT(*) FROM leave_types)=4
-      AND EXISTS (SELECT 1 FROM attendance_settings WHERE id='default' AND tracking_enabled=0)
-      AND EXISTS (SELECT 1 FROM employee_tracking_settings WHERE id='default' AND is_enabled=0 AND mobile_enabled=0) AS ok`).bind(job.actor_id, job.actor_id),
+    db.prepare(`SELECT EXISTS (SELECT 1 FROM users WHERE role='SUPER_ADMIN' AND id=? AND is_active=1)
+      AND NOT EXISTS (SELECT 1 FROM users WHERE id<>?) AS ok`).bind(job.actor_id, job.actor_id),
     db.prepare("SELECT NOT EXISTS (SELECT 1 FROM pragma_foreign_key_check) AS ok"),
     db.prepare("SELECT COUNT(*)=1 AND MIN(quick_check)='ok' AS ok FROM pragma_quick_check"),
   ]);
@@ -213,7 +205,6 @@ export async function advanceReset(context: BackupAuditContext, id: string, acto
   const { env } = context;
   if (!await hasResetSchema(env.DB)) throw new ApiError(503, "RESET_MIGRATION_REQUIRED", "Safe Reset Data requires migration 0111.");
   const job = await getJob(env.DB, id);
-  const effectiveActorId = actorId;
   if (job.actor_id !== actorId) throw new ApiError(403, "RESET_OWNER_REQUIRED", "Only the Super Admin who started this reset can advance it.");
   if (job.phase === "COMPLETE" || job.phase === "FAILED") return resetState(env, job);
 
@@ -245,13 +236,8 @@ export async function advanceReset(context: BackupAuditContext, id: string, acto
     } else if (job.phase === "FILES" || job.phase === "BRANDING") {
       await clearFiles(env, job, lease, state);
     } else if (job.phase === "DEFAULTS") {
-      const plan = await getEffectivePlan(env, false);
       await env.DB.batch([
         guardResetLease(env.DB, job, lease),
-        ...resetDefaultStatements(env.DB, effectiveActorId),
-        ...(plan.valid && plan.plan ? [env.DB.prepare(
-          "INSERT INTO employee_salary_plan_transitions(plan,observed_at,effective_date) VALUES (?,?,?)",
-        ).bind(plan.plan, new Date().toISOString(), getKolkataTodayIso())] : []),
         transition(env.DB, job, lease, "VERIFY", {}),
         env.DB.prepare("DELETE FROM erp_restore_guard WHERE id=1"),
       ]);

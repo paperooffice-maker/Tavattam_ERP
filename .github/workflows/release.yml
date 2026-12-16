@@ -210,7 +210,12 @@ jobs:
         run: |
           set -euo pipefail
           BASELINE_SHA="$(git ls-remote origin refs/heads/mobile-production-baseline | awk '{print $1}')"
-          if [ -z "$BASELINE_SHA" ]; then BASELINE_SHA="$(git rev-list --max-parents=0 HEAD)"; fi
+          if [ -z "$BASELINE_SHA" ]; then
+            BASELINE_SHA="$(git rev-parse HEAD^ 2>/dev/null || true)"
+          fi
+          if [ -z "$BASELINE_SHA" ]; then
+            BASELINE_SHA="$(git rev-list --max-parents=0 HEAD)"
+          fi
           export MOBILE_BASELINE_SHA="$BASELINE_SHA"
           node scripts/classify-mobile-release.mjs
       - name: Require Expo authentication for mobile operations

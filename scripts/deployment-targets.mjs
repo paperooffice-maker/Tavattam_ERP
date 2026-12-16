@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-export const ACCOUNT_SUBDOMAIN = "paperooffice";
+export const ACCOUNT_SUBDOMAIN = "go2clients";
 
 export const targets = Object.freeze({
   dev: Object.freeze({

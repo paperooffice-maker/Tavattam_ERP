@@ -9,7 +9,7 @@ import type { Env } from "../types";
 
 type AuditContext = { env: Env; req: { header(name: string): string | undefined } };
 type Phase = "DRAINING" | "COMPLETE" | "FAILED" | "CANCELLED";
-type Job = { id: string; actor_id: string; password_version: number; previous_plan: PlanType; requested_plan: PlanType; reason: string; backup_id: string; phase: Phase; expires_at: number; failure: string | null; effective_at: string | null; business_date: string | null };
+type Job = { id: string; actor_id: string; password_version: number; previous_plan: PlanType; requested_plan: PlanType; reason: string; phase: Phase; expires_at: number; failure: string | null; effective_at: string | null; business_date: string | null };
 type Request = { requestId: string; currentPlan: PlanType; requestedPlan: PlanType; password: string; reason: string };
 const open = "phase='DRAINING'";
 const lifetimeMs = 30 * 60_000;
@@ -36,10 +36,16 @@ export async function requestPlanChange(context: AuditContext, actor: string, in
   const db = context.env.DB; if (!await hasPlanChangeSchema(db)) throw new ApiError(503,"PLAN_CHANGE_MIGRATION_REQUIRED","Apply migration 0114 before activating a plan.");
   const recentFailures = await db.prepare(`SELECT COUNT(*) AS count FROM security_audit_logs WHERE actor_id=? AND action='PLAN_CHANGE_REJECTED' AND outcome='FAILURE' AND json_extract(context_json,'$.code')='INVALID_CREDENTIALS' AND created_at>datetime('now','-15 minutes')`).bind(actor).first<number>("count"); if ((recentFailures ?? 0) >= 5) throw new ApiError(429,"PLAN_CONFIRMATION_RATE_LIMIT","Too many password attempts. Try again in 15 minutes.");
   const credentials = await db.prepare(`SELECT password_hash,password_version FROM users WHERE id=? AND role='SUPER_ADMIN' AND is_active=1`).bind(actor).first<{password_hash:string;password_version:number}>(); if (!credentials || !await verifyPassword(input.password,credentials.password_hash)) throw new ApiError(401,"INVALID_CREDENTIALS","Enter the current Super Admin password.");
-  await expirePlanChange(context); const prior = await readJob(db,input.requestId); if (prior) { owner(prior,actor); return state(prior); }
+  await expirePlanChange(context); const prior = await readJob(db,input.requestId); if (prior) {
+    owner(prior,actor);
+    if (prior.previous_plan !== input.currentPlan || prior.requested_plan !== input.requestedPlan || prior.reason !== input.reason) {
+      throw new ApiError(409,"PLAN_REQUEST_REPLAY_MISMATCH","This request ID was already used with different plan-change details.");
+    }
+    return state(prior);
+  }
   await checkCompatibility(context,input.currentPlan,input.requestedPlan);
-  const job: Job = { id:input.requestId,actor_id:actor,password_version:credentials.password_version,previous_plan:input.currentPlan,requested_plan:input.requestedPlan,reason:input.reason,backup_id:input.requestId,phase:"DRAINING",expires_at:Date.now()+lifetimeMs,effective_at:null,business_date:null,failure:null };
-  try { await db.batch([db.prepare(`INSERT INTO erp_plan_change_jobs(id,actor_id,password_version,previous_plan,requested_plan,reason,backup_id,phase,expires_at) VALUES (?,?,?,?,?,?,?,'DRAINING',?)`).bind(job.id,actor,job.password_version,job.previous_plan,job.requested_plan,job.reason,job.backup_id,job.expires_at),await audit(context,job,"SUCCESS","PLAN_CHANGE_REQUESTED")]); }
+  const job: Job = { id:input.requestId,actor_id:actor,password_version:credentials.password_version,previous_plan:input.currentPlan,requested_plan:input.requestedPlan,reason:input.reason,phase:"DRAINING",expires_at:Date.now()+lifetimeMs,effective_at:null,business_date:null,failure:null };
+  try { await db.batch([db.prepare(`INSERT INTO erp_plan_change_jobs(id,actor_id,password_version,previous_plan,requested_plan,reason,phase,expires_at) VALUES (?,?,?,?,?,?,?,?)`).bind(job.id,actor,job.password_version,job.previous_plan,job.requested_plan,job.reason,job.phase,job.expires_at),await audit(context,job,"SUCCESS","PLAN_CHANGE_REQUESTED")]); }
   catch (error) { if (/UNIQUE|ERP_PLAN_CHANGE_IN_PROGRESS/.test(String(error))) throw new ApiError(409,"PLAN_CHANGE_IN_PROGRESS","A plan change is already active."); throw error; }
   return state(job);
 }

@@ -57,7 +57,6 @@ for (const foreign of [other.apiWorker, other.webUrl, other.apiUrl, other.databa
   }
 }
 const legacyResourceMarkers = [
-  "go2clients",
   "g2c-construction-db",
   "g2c-construction-assets",
   "514f761e-f2b5-4fa7-a3a9-9f81684ab822",
@@ -107,8 +106,8 @@ if (existsSync(resolve(".github/workflows/mobile-ci-cd.yml"))) {
   fail("mobile releases must run through Expo Workflows; remove .github/workflows/mobile-ci-cd.yml");
 }
 for (const [file, apiUrl] of [
-  ["production-mobile.yml", "https://tavattam-api.paperooffice.workers.dev"],
-  ["preview-mobile.yml", "https://tavattam-api-dev.paperooffice.workers.dev"],
+  ["production-mobile.yml", "https://tavattam-api.go2clients.workers.dev"],
+  ["preview-mobile.yml", "https://tavattam-api-dev.go2clients.workers.dev"],
 ]) {
   const easWorkflow = readFileSync(resolve("apps/employee-expo/.eas/workflows", file), "utf8");
   if (!easWorkflow.includes(apiUrl)) fail(`${file} must target ${apiUrl}`);

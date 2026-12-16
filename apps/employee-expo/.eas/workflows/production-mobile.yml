@@ -32,8 +32,8 @@ jobs:
     if: ${{ github.ref_name == 'main' }}
     env:
       EXPECTED_COMMIT: ${{ github.sha }}
-      API_HEALTH_URL: https://tavattam-api.paperooffice.workers.dev/api/health
-      WEB_URL: https://tavattam-erp.paperooffice.workers.dev/
+      API_HEALTH_URL: https://tavattam-api.go2clients.workers.dev/api/health
+      WEB_URL: https://tavattam-erp.go2clients.workers.dev/
     steps:
       - name: Wait for API and frontend deployment
         run: |
@@ -94,7 +94,7 @@ jobs:
     environment: production
     image: sdk-52
     env:
-      API_URL: https://tavattam-api.paperooffice.workers.dev
+      API_URL: https://tavattam-api.go2clients.workers.dev
       EXPECTED_COMMIT: ${{ github.sha }}
     steps:
       - uses: eas/checkout
@@ -168,3 +168,17 @@ jobs:
       platform: android
       channel: production
       message: "Compatible production mobile update for ${{ github.sha }}"
+
+  advance_mobile_baseline:
+    name: Advance verified mobile baseline
+    needs: [verify_production_deployment, classify, publish_ota, stage_native_apk]
+    if: ${{ always() && github.ref_name == 'main' && needs.verify_production_deployment.result == 'success' && needs.classify.result == 'success' && ((needs.classify.outputs.mode == 'ota' && needs.publish_ota.result == 'success') || (needs.classify.outputs.mode == 'native' && needs.stage_native_apk.result == 'success') || needs.classify.outputs.mode == 'skip') }}
+    environment: production
+    steps:
+      - uses: eas/checkout
+      - name: Advance baseline after verified release
+        env:
+          MOBILE_BASELINE_GITHUB_TOKEN: ${{ env.MOBILE_BASELINE_GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: paperooffice-maker/Tavattam_ERP
+          GITHUB_SHA: ${{ github.sha }}
+        run: node scripts/advance-mobile-baseline.mjs

@@ -268,7 +268,7 @@ describe("Environment Isolation & Binding Verification", () => {
     // Dev API Worker uses dev D1 and dev R2
     const devD1 = apiConfig.env.dev.d1_databases.find((d: any) => d.binding === "DB");
     expect(apiConfig.env.dev.name).toBe("tavattam-api-dev");
-    expect(apiConfig.env.dev.vars.WEB_ORIGIN).toBe("https://tavattam-erp-dev.paperooffice.workers.dev");
+    expect(apiConfig.env.dev.vars.WEB_ORIGIN).toBe("https://tavattam-erp-dev.go2clients.workers.dev");
     expect(devD1.database_name).toBe("tavattam-erp-db-dev");
     expect(devD1.database_id).toBe("32bd804e-2e62-42ea-ab28-6cbe4d701fea");
     const devR2 = apiConfig.env.dev.r2_buckets.find((r: any) => r.binding === "DOCUMENTS");
@@ -277,7 +277,7 @@ describe("Environment Isolation & Binding Verification", () => {
     // Production API Worker uses live D1 and live R2
     const prodD1 = apiConfig.env.production.d1_databases.find((d: any) => d.binding === "DB");
     expect(apiConfig.env.production.name).toBe("tavattam-api");
-    expect(apiConfig.env.production.vars.WEB_ORIGIN).toBe("https://tavattam-erp.paperooffice.workers.dev");
+    expect(apiConfig.env.production.vars.WEB_ORIGIN).toBe("https://tavattam-erp.go2clients.workers.dev");
     expect(prodD1.database_name).toBe("tavattam-erp-db");
     expect(prodD1.database_id).toBe("7a181799-1495-4061-9b05-68be2a5a9b79");
     const prodR2 = apiConfig.env.production.r2_buckets.find((r: any) => r.binding === "DOCUMENTS");

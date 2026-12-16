@@ -1,6 +1,6 @@
 import { applyD1Migrations, env, type D1Migration } from "cloudflare:test";
 import { expect, it } from "vitest";
-import { getKolkataTodayIso, restoreConfirmationText } from "@tavattam/shared";
+import { getKolkataTodayIso } from "@tavattam/shared";
 import app from "../index";
 import { processAutomatedAttendanceNoShows } from "./employee-attendance";
 import { hashPassword } from "../lib/crypto";
@@ -9,7 +9,7 @@ import type { Env } from "../types";
 
 const bindings = env as unknown as Env & { RESET_FIXTURE_MIGRATIONS: D1Migration[] };
 
-it("commits every directed plan transition after a verified private backup", async () => {
+it("commits every directed plan transition without application backups", async () => {
   const db = bindings.DB;
   await applyD1Migrations(db, bindings.RESET_FIXTURE_MIGRATIONS);
   const password = "Disposable-Plan-Activation-Password!";
@@ -54,7 +54,6 @@ it("commits every directed plan transition after a verified private backup", asy
   const post = (suffix:string,body?:object) => app.request(path+suffix,
     {method:"POST",headers,body:body && JSON.stringify(body)},runtime);
   const plans = ["BASIC","STANDARD","BUSINESS","BASIC","BUSINESS","STANDARD","BASIC"] as const;
-  let businessBackupId = "";
   for (let index=1;index<plans.length;index++) {
     const currentPlan = plans[index-1]!;
     const requestedPlan = plans[index]!;
@@ -64,8 +63,8 @@ it("commits every directed plan transition after a verified private backup", asy
     expect(begin.status,await begin.clone().text()).toBe(202);
     expect((await post("/activate",{...input,requestId:crypto.randomUUID()})).status).toBe(409);
     expect(await db.prepare('SELECT plan_token FROM "Plan"').first("plan_token")).toBe(PLAN_TOKENS[currentPlan]);
-    let result = await begin.json() as {phase:string; backupId:string; effectiveAt?:string; businessDate?:string};
-    for (let step=0;step<160 && (result.phase==="BACKUP" || result.phase==="DRAINING");step++) {
+    let result = await begin.json() as {phase:string; effectiveAt?:string; businessDate?:string};
+    for (let step=0;step<160 && result.phase==="DRAINING";step++) {
       const response = await post("/"+requestId+"/advance");
       expect(response.status, await response.clone().text()).toBe(200);
       result = await response.json() as typeof result;
@@ -73,51 +72,16 @@ it("commits every directed plan transition after a verified private backup", asy
     expect(result.phase).toBe("COMPLETE");
     expect(result.businessDate).toBe(getKolkataTodayIso(new Date(result.effectiveAt!)));
     expect(await db.prepare('SELECT plan_token FROM "Plan"').first("plan_token")).toBe(PLAN_TOKENS[requestedPlan]);
-    expect(await db.prepare("SELECT status FROM system_backups WHERE id=?").bind(result.backupId).first("status")).toBe("VERIFIED");
-    if (currentPlan === "BUSINESS") businessBackupId = result.backupId;
     expect((await labourPayments()).results).toEqual(originalLabourPayments);
     expect(await outstandingAdvance()).toBe(500);
     const replay = await post("/activate",input);
     expect(replay.status).toBe(202);
-    expect(await replay.json()).toMatchObject({phase:"COMPLETE",effectiveAt:result.effectiveAt,backupId:result.backupId});
+    expect(await replay.json()).toMatchObject({phase:"COMPLETE",effectiveAt:result.effectiveAt});
     expect((await post("/activate",{...input,reason:"Different payload"})).status).toBe(409);
   }
   expect(await db.prepare("SELECT COUNT(*) AS count FROM erp_plan_change_jobs WHERE phase='COMPLETE'").first("count")).toBe(6);
   expect(await db.prepare("SELECT available_paise,reserved_paise FROM financial_accounts WHERE id='company-funds'").first())
     .toEqual({available_paise:0,reserved_paise:0});
-  const staleInput = {requestId:crypto.randomUUID(),currentPlan:"BASIC",requestedPlan:"BUSINESS",
-    password,confirmation:"CHANGE PLAN",reason:"Verify snapshot drift protection"};
-  const staleStart = await post("/activate",staleInput);
-  expect(staleStart.status).toBe(202);
-  let stale = await staleStart.json() as {phase:string};
-  const stalePath = "/"+staleInput.requestId+"/advance";
-  for (let step=0;step<160 && stale.phase==="BACKUP";step++) {
-    const response = await post(stalePath);
-    expect(response.status,await response.clone().text()).toBe(200);
-    stale = await response.json() as typeof stale;
-  }
-  expect(stale.phase).toBe("DRAINING");
-  expect((await app.request("/api/plan-history/attendance",{headers},runtime)).status).toBe(503);
-  await db.prepare("UPDATE users SET display_name='Operator revised' WHERE id='operator'").run();
-  const refused = await post(stalePath);
-  expect(refused.status).toBe(409);
-  expect(await refused.json()).toMatchObject({error:{code:"PLAN_CHANGE_SOURCE_CHANGED"}});
-  expect(await db.prepare('SELECT plan_token FROM "Plan"').first("plan_token")).toBe(PLAN_TOKENS.BASIC);
-  const backupPost = (suffix: string, body?: object) => app.request("/api/admin/backups" + suffix,
-    {method:"POST",headers,body:body && JSON.stringify(body)}, runtime);
-  const restore = await backupPost("/restore/start",{backupId:businessBackupId,password,confirmation:restoreConfirmationText});
-  expect(restore.status,await restore.clone().text()).toBe(202);
-  let job = await restore.json() as {id:string; phase:string};
-  for (let step=0;step<320 && !["COMPLETE","FAILED"].includes(job.phase);step++) {
-    const response = await backupPost("/restore/"+job.id+"/advance");
-    expect(response.status,await response.clone().text()).toBe(200);
-    job = await response.json() as typeof job;
-  }
-  expect(job.phase, JSON.stringify(job)).toBe("COMPLETE");
-  expect(await db.prepare('SELECT plan_token FROM "Plan"').first("plan_token")).toBe(PLAN_TOKENS.BASIC);
-  expect(await db.prepare("SELECT plan FROM employee_salary_plan_transitions ORDER BY id DESC LIMIT 1").first("plan")).toBe("BASIC");
-  expect((await labourPayments()).results).toEqual(originalLabourPayments);
-  expect(await outstandingAdvance()).toBe(500);
   expect(await db.prepare("SELECT COUNT(*) AS count FROM erp_plan_change_jobs WHERE phase='COMPLETE'").first("count")).toBe(6);
   expect(await db.prepare("SELECT COUNT(*) AS count FROM security_audit_logs WHERE action='PLAN_CHANGE_COMMITTED'").first("count")).toBe(6);
   for (const suffix of ["/attendance","/financial?kind=purchases","/financial?kind=ledger"]) {

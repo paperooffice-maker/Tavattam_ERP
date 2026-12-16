@@ -9,7 +9,7 @@ import { getUnclassifiedSchemaTables, RESET_DEFAULT_TABLES, VERIFIED_OPERATIONAL
 
 export type Job = { id: string; actor_id: string; phase: ErpResetPhase; checkpoint: string };
 export type ResetWorkflowState = ErpResetRecord;
-type Checkpoint = { after?: string; backupAfter?: string; reason?: string; drainStartedAt?: number; planToken?: string | null };
+type Checkpoint = { after?: string; reason?: string; drainStartedAt?: number; planToken?: string | null };
 type ResetAuditContext = { env: Env; req: { header(name: string): string | undefined }; get?: (key: "user") => AuthUser | undefined };
 type SchemaObject = { name: string; tbl_name: string; type: "table" | "trigger"; sql: string };
 const activePhase = "phase NOT IN ('COMPLETE','FAILED')";
@@ -145,8 +145,6 @@ async function resetDatabase(context: ResetAuditContext, job: Job, lease: string
       emergency_contact_number=NULL,bank_account_holder_name=NULL,bank_account_number=NULL,bank_name=NULL,
       bank_ifsc_code=NULL,bank_branch_name=NULL WHERE id=?`).bind(job.actor_id),
     ...clear.map(table => db.prepare(`DELETE FROM ${quote(table)}`)),
-    // Historical recovery metadata is inert after the application feature was
-    // removed. It is intentionally left untouched during deployment/reset.
     db.prepare("DELETE FROM system_settings"),
     db.prepare("DELETE FROM security_audit_logs WHERE target_type <> 'ERP_RESET' OR target_id <> ?").bind(job.id),
     db.prepare("DELETE FROM users WHERE id <> ?").bind(job.actor_id),

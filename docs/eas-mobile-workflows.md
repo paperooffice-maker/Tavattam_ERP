@@ -17,9 +17,13 @@ Manual setup:
    `go2clients-app`, connect GitHub repository `paperooffice-maker/Tavattam_ERP`.
 2. Add `MOBILE_RELEASE_UPLOAD_SECRET` and
    `EXPECTED_ANDROID_CERT_FINGERPRINT` to Expo `production` and `preview`
-   environments without committing values.
+   environments without committing values. Add the GitHub fine-grained token
+   as `MOBILE_BASELINE_GITHUB_TOKEN` in `production`, scoped to repository
+   contents read/write for `paperooffice-maker/Tavattam_ERP`.
 3. Verify a production run reaches the Cloudflare revision check and then
    either publishes OTA or stages a validated APK.
 
-The durable baseline branch is `mobile-production-baseline`. Advance it only
-after a successful verified release; do not build an APK for every push.
+The durable baseline branch is `mobile-production-baseline`. The production
+workflow advances it through the GitHub API only after the Cloudflare revision
+check and the selected skip, OTA, or APK path succeeds; do not build an APK for
+every push.

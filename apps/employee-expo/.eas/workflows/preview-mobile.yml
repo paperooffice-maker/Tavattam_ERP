@@ -25,7 +25,7 @@ jobs:
     name: Verify matching Cloudflare dev revision
     env:
       EXPECTED_COMMIT: ${{ github.sha }}
-      API_HEALTH_URL: https://tavattam-api-dev.paperooffice.workers.dev/api/health
+      API_HEALTH_URL: https://tavattam-api-dev.go2clients.workers.dev/api/health
     steps:
       - name: Wait for dev API deployment
         run: |
@@ -93,7 +93,7 @@ jobs:
     environment: preview
     image: sdk-52
     env:
-      API_URL: https://tavattam-api-dev.paperooffice.workers.dev
+      API_URL: https://tavattam-api-dev.go2clients.workers.dev
       EXPECTED_COMMIT: ${{ github.sha }}
     steps:
       - uses: eas/checkout

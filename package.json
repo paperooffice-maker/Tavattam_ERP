@@ -41,7 +41,6 @@
     "db:migrate:local": "cross-env XDG_CONFIG_HOME=.wrangler-config node scripts/migrate-local-compatible.mjs",
     "plan:activate:local": "cross-env XDG_CONFIG_HOME=.wrangler-config tsx scripts/activate-local-business-plan.ts",
     "db:verify:migrations:isolated": "node scripts/verify-isolated-migrations.mjs",
-    "db:verify:legacy-fixtures": "node scripts/verify-legacy-migration-fixtures.mjs",
     "auth:rotate-admin:local": "tsx scripts/rotate-local-admin-password.ts",
     "admin:reset-local": "tsx scripts/rotate-local-admin-password.ts",
     "admin:reset:dev": "tsx scripts/reset-dev-super-admin.ts",

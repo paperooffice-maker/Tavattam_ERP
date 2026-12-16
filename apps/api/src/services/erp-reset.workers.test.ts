@@ -72,10 +72,6 @@ async function fixture() {
     db.prepare(`INSERT INTO ledger_entries (id,account_id,transaction_type,direction,amount_paise,reference_type,reference_id,description,created_by)
       VALUES ('credit','company-funds','COMPANY_WALLET_FUNDING','CREDIT',10000,'COMPANY_WALLET_FUNDING','funding','Fixture credit','super'),
       ('debit','company-funds','SITE_EXPENSE','DEBIT',2000,'EXPENSE','expense','Fixture expense','super')`),
-    db.prepare(`INSERT INTO erp_backup_lifecycle_settings (id,enabled,frequency,backup_time,time_zone,retention_days,actor_id)
-      VALUES (1,0,'WEEKLY','03:45','Asia/Kolkata',7,'super')`),
-    db.prepare(`INSERT INTO system_backups (id,operation_id,backup_size_bytes,r2_key,table_counts,status,created_by)
-      VALUES ('existing-backup','existing-operation',12,'backups/existing.json','{}','COMPLETED','super')`),
     db.prepare(`INSERT INTO security_audit_logs (id,actor_id,action,target_type,outcome,context_json)
       VALUES ('history','employee','EXISTING_ACTION','USER','SUCCESS','[1,2]')`),
     db.prepare(`INSERT INTO activity_logs (id,project_id,actor_id,action_type,target_type,target_id)
@@ -112,13 +108,12 @@ async function businessCounts() {
 describe("Safe ERP reset without reset-specific backup", () => {
   beforeAll(fixture, 30_000);
 
-  it("requires authorization and confirms no reset backup exists", async () => {
+  it("requires authorization and does not create a reset backup", async () => {
     for (const role of ["ADMIN", "EMPLOYEE", "CLIENT"] as const) {
       expect((await app(role).active()).status).toBe(403);
       expect((await app(role).reset(body())).status).toBe(403);
     }
     expect((await app("SUPER_ADMIN").reset({ ...body(), password: "wrong" })).status).toBe(401);
-    expect(await db.prepare("SELECT COUNT(*) AS count FROM system_backups").first("count")).toBe(1);
   });
 
   it("uses the short reset lock without waiting for ordinary workspace leases", async () => {
@@ -128,7 +123,7 @@ describe("Safe ERP reset without reset-specific backup", () => {
       .bind(JSON.stringify({ reason: "fixture complete" }), started.id).run();
   });
 
-  it("executes all reset stages and preserves historical recovery artifacts and only the initiating Super Admin", async () => {
+  it("executes all reset stages and preserves only release artifacts and the initiating Super Admin", async () => {
     const beforeCounts = await businessCounts();
     const started = await startReset(context, "super", crypto.randomUUID());
     expect((await advanceReset(context, started.id, "super")).phase).toBe("DATABASE");
@@ -140,7 +135,6 @@ describe("Safe ERP reset without reset-specific backup", () => {
     const executionStartedAt = performance.now();
     expect((await advanceToStop(started.id)).phase).toBe("COMPLETE");
     console.info(`[reset-test] five-stage execution: ${(performance.now() - executionStartedAt).toFixed(1)} ms`);
-    expect(await db.prepare("SELECT COUNT(*) AS count FROM system_backups").first("count")).toBe(1);
     expect(await db.prepare('SELECT plan_token FROM "Plan"').first("plan_token")).toBe(PLAN_TOKENS.BUSINESS);
     expect((await documents.list()).objects.map(object => object.key).sort()).toEqual([apk, stagedManifest, versionedApk].sort());
     expect(await db.prepare("SELECT id,role FROM users ORDER BY id").all()).toMatchObject({ results: [
@@ -150,7 +144,6 @@ describe("Safe ERP reset without reset-specific backup", () => {
     const afterCounts = await businessCounts();
     expect(Object.values(afterCounts).every(count => count === 0)).toBe(true);
     console.info(`[reset-test] business counts before=${JSON.stringify(beforeCounts)} after=${JSON.stringify(afterCounts)} restart=${JSON.stringify(await businessCounts())}`);
-    expect(await db.prepare("SELECT backup_time FROM erp_backup_lifecycle_settings").first("backup_time")).toBe("03:45");
     expect(await db.prepare("SELECT 1 FROM security_audit_logs WHERE id='history'").first()).toBeNull();
     expect((await db.prepare("PRAGMA foreign_key_check").all()).results).toEqual([]);
   }, 30_000);

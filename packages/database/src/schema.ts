@@ -1240,90 +1240,9 @@ export const employeeFundRequests = sqliteTable("employee_fund_requests", {
   index("employee_fund_requests_status_idx").on(table.status),
 ]);
 
-export const systemBackups = sqliteTable("system_backups", {
-  id: text("id").primaryKey(),
-  operationId: text("operation_id").notNull(),
-  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
-  backupSizeBytes: integer("backup_size_bytes").notNull(),
-  r2Key: text("r2_key"),
-  tableCounts: text("table_counts").notNull(),
-  status: text("status").notNull(),
-  createdBy: text("created_by").notNull(),
-}, (table) => [
-  index("system_backups_created_at_idx").on(table.createdAt),
-]);
-
-export const erpBackupSourceRevision = sqliteTable("erp_backup_source_revision", {
-  id: integer("id").primaryKey(),
-  revision: integer("revision").notNull(),
-}, (table) => [check("erp_backup_source_revision_singleton", sql`${table.id} = 1`)]);
-
-export const erpRestoreJobs = sqliteTable("erp_restore_jobs", {
-  id: text("id").primaryKey().notNull(),
-  backupId: text("backup_id").notNull(),
-  actorId: text("actor_id").notNull(),
-  phase: text("phase").notNull(),
-  checkpoint: text("checkpoint").notNull(),
-  ...timestamps,
-}, (table) => [uniqueIndex("erp_restore_jobs_maintenance").on(sql`(1)`).where(sql`${table.phase} NOT IN ('COMPLETE', 'FAILED')`)]);
-
-export const erpRestoreRequests = sqliteTable("erp_restore_requests", {
-  id: text("id").primaryKey().notNull(),
-  expiresAt: integer("expires_at"),
-});
-
-export const erpRestoreRows = sqliteTable("erp_restore_rows", {
-  jobId: text("job_id").notNull().references(() => erpRestoreJobs.id),
-  tableName: text("table_name").notNull(),
-  part: integer("part").notNull(),
-  payload: text("payload").notNull(),
-}, (table) => [
-  primaryKey({ columns: [table.jobId, table.tableName, table.part] }),
-  check("erp_restore_rows_payload_json", sql`json_valid(${table.payload})`),
-]);
-
 export const erpRestoreGuard = sqliteTable("erp_restore_guard", {
   id: integer("id").primaryKey(),
 }, (table) => [check("erp_restore_guard_singleton", sql`${table.id} = 1`)]);
-
-export const erpBackupLifecycleSettings = sqliteTable("erp_backup_lifecycle_settings", {
-  id: integer("id").primaryKey(),
-  enabled: integer("enabled", { mode: "boolean" }).notNull(),
-  frequency: text("frequency").notNull(),
-  backupTime: text("backup_time").notNull(),
-  timeZone: text("time_zone").notNull(),
-  retentionDays: integer("retention_days").notNull(),
-  actorId: text("actor_id").notNull(),
-}, (table) => [
-  check("erp_backup_lifecycle_settings_singleton", sql`${table.id} = 1`),
-  check("erp_backup_lifecycle_settings_enabled", sql`${table.enabled} IN (0, 1)`),
-  check("erp_backup_lifecycle_settings_frequency", sql`${table.frequency} IN ('DAILY', 'WEEKLY', 'MONTHLY')`),
-  check("erp_backup_lifecycle_settings_time", sql`${table.backupTime} GLOB '[0-2][0-9]:[0-5][0-9]' AND ${table.backupTime} < '24:00'`),
-  check("erp_backup_lifecycle_settings_retention", sql`${table.retentionDays} IN (7, 30, 90)`),
-]);
-
-export const erpBackupLifecycleSlots = sqliteTable("erp_backup_lifecycle_slots", {
-  slot: text("slot").primaryKey().notNull(),
-  backupId: text("backup_id").notNull().unique(),
-  actorId: text("actor_id").notNull(),
-  createdAt: text("created_at").notNull(),
-  leaseId: text("lease_id"),
-  leaseUntil: integer("lease_until"),
-});
-
-export const erpBackupLifecycleDeletions = sqliteTable("erp_backup_lifecycle_deletions", {
-  backupId: text("backup_id").primaryKey().notNull().references(() => systemBackups.id),
-  actorId: text("actor_id"),
-  source: text("source").notNull(),
-  failure: text("failure"),
-  completedAt: text("completed_at"),
-}, (table) => [check("erp_backup_lifecycle_deletions_source", sql`${table.source} IN ('MANUAL', 'RETENTION')`)]);
-
-export const erpBackupLifecycleLeases = sqliteTable("erp_backup_lifecycle_leases", {
-  id: text("id").primaryKey().notNull(),
-  backupId: text("backup_id").notNull().references(() => systemBackups.id),
-  expiresAt: integer("expires_at").notNull(),
-}, (table) => [index("erp_backup_lifecycle_leases_backup").on(table.backupId, table.expiresAt)]);
 
 export const erpResetJobs = sqliteTable("erp_reset_jobs", {
   id: text("id").primaryKey().notNull(),

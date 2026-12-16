@@ -30,6 +30,6 @@ describe("ERP reset schema registry", () => {
 
   it("fails closed on unknown names, including names that resemble system and recovery tables", () => {
     expect(getUnclassifiedSchemaTables(["_cf_KV", "erp_restore_jobs", "erp_backup_lifecycle_settings", "erp_reset_jobs",
-      "_unknown_table", "erp_reset_unknown", "_cf_unknown"])).toEqual(["_unknown_table", "erp_reset_unknown", "_cf_unknown"]);
+      "_unknown_table", "erp_reset_unknown", "_cf_unknown"])).toEqual(["erp_restore_jobs", "erp_backup_lifecycle_settings", "_unknown_table", "erp_reset_unknown", "_cf_unknown"]);
   });
 });

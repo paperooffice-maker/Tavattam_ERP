@@ -4,6 +4,7 @@ import {
   classifyDatabaseObjects,
   collectProductionRuntimeSecrets,
   collectMissingProductionUploadSecret,
+  requiredRuntimeSecretNames,
   determineReleaseMode,
   interpretWorkerDeploymentCheck,
 } from "../scripts/release-state.mjs";
@@ -251,5 +252,19 @@ describe("collectMissingProductionUploadSecret", () => {
       () => collectMissingProductionUploadSecret({}, [], "production"),
       /MOBILE_RELEASE_UPLOAD_SECRET_PROD/,
     );
+  });
+});
+
+describe("requiredRuntimeSecretNames", () => {
+  it("requires only testing runtime secrets for dev", () => {
+    assert.deepEqual(requiredRuntimeSecretNames("dev"), ["SESSION_PEPPER", "RELEASE_CONTROL_SECRET"]);
+  });
+
+  it("adds the upload secret requirement for production", () => {
+    assert.deepEqual(requiredRuntimeSecretNames("production"), [
+      "SESSION_PEPPER",
+      "RELEASE_CONTROL_SECRET",
+      "MOBILE_RELEASE_UPLOAD_SECRET",
+    ]);
   });
 });

@@ -173,3 +173,9 @@ export function collectMissingProductionUploadSecret(env, existingSecretNames = 
   if (!value) throw new Error("Missing required production runtime secret: MOBILE_RELEASE_UPLOAD_SECRET_PROD");
   return { MOBILE_RELEASE_UPLOAD_SECRET: value };
 }
+
+export function requiredRuntimeSecretNames(environment) {
+  return environment === "production"
+    ? ["SESSION_PEPPER", "RELEASE_CONTROL_SECRET", "MOBILE_RELEASE_UPLOAD_SECRET"]
+    : ["SESSION_PEPPER", "RELEASE_CONTROL_SECRET"];
+}

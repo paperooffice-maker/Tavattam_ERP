@@ -8,6 +8,7 @@ import {
   classifyDatabaseObjects,
   collectProductionRuntimeSecrets,
   collectMissingProductionUploadSecret,
+  requiredRuntimeSecretNames,
   determineReleaseMode,
   interpretWorkerDeploymentCheck,
 } from "./release-state.mjs";
@@ -316,7 +317,7 @@ async function main() {
       uploadWorkerSecrets(environment, runtimeSecrets);
 
       const attachedSecrets = new Set(listWorkerSecretNames(environment));
-      for (const requiredSecret of ["SESSION_PEPPER", "RELEASE_CONTROL_SECRET", "MOBILE_RELEASE_UPLOAD_SECRET"]) {
+      for (const requiredSecret of requiredRuntimeSecretNames(environment)) {
         if (!attachedSecrets.has(requiredSecret)) {
           fail(`required production runtime secret ${requiredSecret} is not attached to ${target.apiWorker}`);
         }
@@ -359,7 +360,7 @@ async function main() {
     const releaseEnv = { WORKERS_CI_BRANCH: branch, RELEASE_DATABASE_VERIFIED: "true", RELEASE_ID: releaseId };
     run(process.execPath, ["scripts/deploy-cloudflare-build.mjs", "api", environment], { env: releaseEnv });
     const attachedSecrets = new Set(listWorkerSecretNames(environment));
-    for (const requiredSecret of ["SESSION_PEPPER", "RELEASE_CONTROL_SECRET", "MOBILE_RELEASE_UPLOAD_SECRET"]) {
+    for (const requiredSecret of requiredRuntimeSecretNames(environment)) {
       if (!attachedSecrets.has(requiredSecret)) fail(`required production runtime secret ${requiredSecret} is not attached to ${target.apiWorker}`);
     }
     const apiHealthRes = await fetchOk(`${target.apiUrl}/api/health`, "API health check");

@@ -83,7 +83,7 @@ jobs:
           [ -n "${EXPECTED_COMMIT:-}" ] || fail "EXPECTED_COMMIT is missing"
           printf '%s' "$EXPECTED_COMMIT" | grep -Eq '^[0-9a-fA-F]{40}$' || fail "EXPECTED_COMMIT is not a 40-character commit SHA"
           [ -n "${API_URL:-}" ] || fail "API_URL is missing"
-          [ -n "${EXPECTED_ANDROID_CERT_FINGERPRINT:-}" ] || fail "EXPECTED_ANDROID_CERT_FINGERPRINT is missing"
+          [ -n "${EXPECTED_ANDROID_CERT_FINGERPRINT:-}" ] || fail "approved Android certificate SHA-256 value is missing"
           [ -n "${MOBILE_RELEASE_UPLOAD_SECRET:-}" ] || fail "MOBILE_RELEASE_UPLOAD_SECRET is missing"
           BUILD_TOOLS_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/build-tools"
           [ -d "$BUILD_TOOLS_DIR" ] || fail "Android build-tools directory is missing: $BUILD_TOOLS_DIR"
@@ -104,8 +104,8 @@ jobs:
           CERT_INFO=$("$APKSIGNER" verify --print-certs "$APK_PATH" 2>/dev/null) || fail "apksigner could not verify the APK"
           ACTUAL_FINGERPRINT=$(printf '%s\n' "$CERT_INFO" | sed -n "s/.*SHA-256 digest:\s*//p" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
           EXPECTED_FINGERPRINT=$(printf '%s' "$EXPECTED_ANDROID_CERT_FINGERPRINT" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
-          [ -n "$ACTUAL_FINGERPRINT" ] || fail "APK signing certificate SHA-256 fingerprint is missing"
-          [ "$ACTUAL_FINGERPRINT" = "$EXPECTED_FINGERPRINT" ] || fail "APK signing certificate fingerprint mismatch"
+          [ -n "$ACTUAL_FINGERPRINT" ] || fail "APK signing certificate SHA-256 value is missing"
+          [ "$ACTUAL_FINGERPRINT" = "$EXPECTED_FINGERPRINT" ] || fail "APK signing certificate SHA-256 value mismatch"
           CHECKSUM=$(sha256sum "$APK_PATH" | awk '{print $1}')
           [ -n "$CHECKSUM" ] || fail "Could not calculate APK SHA-256 checksum"
           CURRENT_VERSION=$(curl -fsS --max-time 30 "$API_URL/api/mobile/version?platform=android" | node -e 'let t="";process.stdin.on("data",c=>t+=c);process.stdin.on("end",()=>{try{const d=JSON.parse(t);const v=Number(d.latestVersionCode||0);if(!Number.isInteger(v)||v<0)process.exit(1);process.stdout.write(String(v));}catch{process.exit(1);}})') || fail "Production release API version check failed"

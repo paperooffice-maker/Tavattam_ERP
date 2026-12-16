@@ -2639,6 +2639,10 @@ export type ErpResetRecord = {
   id: string;
   phase: ErpResetPhase;
   reason?: string;
+  /** Diagnostic progress data; never contains credentials or business data. */
+  elapsedMs?: number;
+  activeRequests?: number;
+  earliestRequestExpiry?: number;
 };
 
 export const backupTypes = ["MANUAL", "AUTOMATIC", "PRE_RESET", "PRE_RESTORE", "PRE_UPDATE"] as const;

@@ -63,7 +63,18 @@ async function getJob(db: D1Database, id: string) {
 
 export async function resetState(env: Env, job: Job): Promise<ErpResetRecord> {
   const state = JSON.parse(job.checkpoint) as Checkpoint;
-  return { id: job.id, phase: job.phase, reason: state.reason };
+  const active = job.phase === "DRAINING"
+    ? await env.DB.prepare("SELECT COUNT(*) AS count, MIN(expires_at) AS earliest FROM erp_restore_requests WHERE expires_at IS NULL OR expires_at>?")
+      .bind(Date.now()).first<{ count: number; earliest: number | null }>()
+    : null;
+  return {
+    id: job.id,
+    phase: job.phase,
+    reason: state.reason,
+    elapsedMs: state.drainStartedAt ? Math.max(0, Date.now() - state.drainStartedAt) : undefined,
+    activeRequests: active ? Number(active.count) : undefined,
+    earliestRequestExpiry: active?.earliest ?? undefined,
+  };
 }
 
 export async function startReset(context: BackupAuditContext, actorId: string, requestId: string) {
@@ -223,7 +234,11 @@ export async function advanceReset(context: BackupAuditContext, id: string, acto
       if (!activeRequest) {
         await transition(env.DB, job, lease, "DATABASE", {}).run();
       } else if (now - drainStartedAt >= resetDrainTimeoutMs) {
-        const reason = "Timed out waiting for active workspace requests to finish. No reset data was changed; retry after the active operation completes.";
+        const details = await env.DB.prepare("SELECT COUNT(*) AS count, MIN(expires_at) AS earliest FROM erp_restore_requests WHERE expires_at IS NULL OR expires_at>?")
+          .bind(now).first<{ count: number; earliest: number | null }>();
+        const count = Number(details?.count ?? 0);
+        const expiry = details?.earliest ? ` The earliest lease expires at ${new Date(details.earliest).toISOString()}.` : "";
+        const reason = `Timed out waiting for ${count} active workspace request lease${count === 1 ? "" : "s"} to finish.${expiry} No reset data was changed; wait for lease expiry and resume the reset.`;
         await env.DB.batch([
           transition(env.DB, job, lease, "FAILED", { ...state, reason }),
           await audit(context, job, "FAILED", "RESET_DRAIN_TIMEOUT"),

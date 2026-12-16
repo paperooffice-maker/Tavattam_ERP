@@ -121,6 +121,21 @@ function parseCookie(cookieHeader: string | null): string {
 
 function createTestEnv() {
   const db = createMockD1();
+  db.raw.exec(`
+    INSERT OR IGNORE INTO expense_types (id,name,code,description,is_active) VALUES
+      ('fixture_salary','Salary','SALARY','Employee salaries and payroll',1),
+      ('fixture_transport','Transport','TRANSPORT','Transportation, fuel and travel',1),
+      ('fixture_petty_cash','Petty Cash','PETTY_CASH','Petty cash and daily miscellaneous expenses',1),
+      ('fixture_materials','Materials','MATERIALS','Raw materials and supplies',1),
+      ('fixture_maintenance','Maintenance','MAINTENANCE','Repairs, service and maintenance',1),
+      ('fixture_others','Others','OTHERS','Other general expenses',1);
+    UPDATE expense_types SET name='Salary' WHERE code='SALARY';
+    UPDATE expense_types SET name='Transport' WHERE code='TRANSPORT';
+    UPDATE expense_types SET name='Petty Cash' WHERE code='PETTY_CASH';
+    UPDATE expense_types SET name='Materials' WHERE code='MATERIALS';
+    UPDATE expense_types SET name='Maintenance' WHERE code='MAINTENANCE';
+    UPDATE expense_types SET name='Others' WHERE code='OTHERS';
+  `);
   return {
     DB: db,
     JWT_SECRET: "test-secret-at-least-32-characters-long-key-12345",

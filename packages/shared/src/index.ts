@@ -2645,57 +2645,6 @@ export type ErpResetRecord = {
   earliestRequestExpiry?: number;
 };
 
-export const backupTypes = ["MANUAL", "AUTOMATIC", "PRE_RESET", "PRE_RESTORE", "PRE_UPDATE"] as const;
-export type BackupType = typeof backupTypes[number];
-export type BackupStatus = "IN_PROGRESS" | "VERIFIED" | "FAILED" | "DELETING";
-export type BackupSettings = {
-  enabled: boolean;
-  frequency: "DAILY" | "WEEKLY" | "MONTHLY";
-  time: string;
-  timeZone: string;
-  retentionDays: 7 | 30 | 90;
-};
-export const defaultBackupSettings: BackupSettings = {
-  enabled: false, frequency: "DAILY", time: "02:00", timeZone: "Asia/Kolkata", retentionDays: 30,
-};
-export type BackupProgress = {
-  phase: "DATABASE" | "FILES" | "VERIFY_SOURCE" | "VERIFY_ARTIFACTS";
-  completed: number;
-  total: number;
-};
-export type BackupRecord = {
-  id: string;
-  type: BackupType;
-  status: BackupStatus;
-  createdAt: string;
-  verifiedAt: string | null;
-  sizeBytes: number;
-  recordCount: number | null;
-  attachmentCount: number | null;
-  schemaVersion: string | null;
-  reason: string | null;
-  portable?: boolean;
-  progress?: BackupProgress;
-};
-export type BackupIndex = {
-  items: BackupRecord[];
-  total: number;
-  verifiedBytes: number;
-  lastVerifiedAt: string | null;
-  privateStorageConfigured: boolean;
-  restoreConfigured?: boolean;
-  lifecycleConfigured?: boolean;
-};
-export const backupPageSize = 25;
-export const restoreConfirmationText = "RESTORE ERP DATA";
-export type BackupRestoreRecord = {
-  id: string;
-  backupId: string;
-  phase: "DRAINING" | "PRE_BACKUP" | "FILES" | "ROWS" | "APPLY" | "APPLIED" | "COMPLETE" | "FAILED";
-  preBackupId?: string;
-  reason?: string;
-};
-
 // ==========================================
 // PAYROLL MANAGEMENT SCHEMAS & TYPES
 // ==========================================

@@ -2,8 +2,7 @@ import type { ErpResetPhase, ErpResetRecord } from "@tavattam/shared";
 import { ApiError } from "../lib/http";
 import { prepareSecurityAudit } from "../lib/security-audit";
 import type { Env } from "../types";
-import type { BackupAuditContext } from "./erp-backup-catalog.service";
-import type { BackupSchemaObject } from "./erp-backup.service";
+import type { AuthUser } from "../types";
 import { isOperationalDocument } from "./erp-document-storage";
 import { hasResetSchema } from "./system-integrity.service";
 import { getUnclassifiedSchemaTables, RESET_DEFAULT_TABLES, VERIFIED_OPERATIONAL_TABLES } from "./erp-reset-registry";
@@ -11,6 +10,8 @@ import { getUnclassifiedSchemaTables, RESET_DEFAULT_TABLES, VERIFIED_OPERATIONAL
 export type Job = { id: string; actor_id: string; phase: ErpResetPhase; checkpoint: string };
 export type ResetWorkflowState = ErpResetRecord;
 type Checkpoint = { after?: string; backupAfter?: string; reason?: string; drainStartedAt?: number; planToken?: string | null };
+type ResetAuditContext = { env: Env; req: { header(name: string): string | undefined }; get?: (key: "user") => AuthUser | undefined };
+type SchemaObject = { name: string; tbl_name: string; type: "table" | "trigger"; sql: string };
 const activePhase = "phase NOT IN ('COMPLETE','FAILED')";
 const quote = (name: string) => '"' + name.replaceAll('"', '""') + '"';
 const selectJob = "SELECT id,actor_id,phase,checkpoint FROM erp_reset_jobs";
@@ -18,7 +19,7 @@ const logo = (key: string) => key.startsWith("branding/");
 
 async function schema(db: D1Database) {
   const result = await db.prepare(`SELECT name,tbl_name,type,sql FROM sqlite_schema
-    WHERE type IN ('table','trigger') AND sql IS NOT NULL ORDER BY type,name`).all<BackupSchemaObject>();
+    WHERE type IN ('table','trigger') AND sql IS NOT NULL ORDER BY type,name`).all<SchemaObject>();
   const tables = result.results.filter(row => row.type === "table").map(row => row.name);
   const unclassified = getUnclassifiedSchemaTables(tables);
   const missingDefaults = [...RESET_DEFAULT_TABLES].filter(table => !tables.includes(table));
@@ -29,7 +30,7 @@ async function schema(db: D1Database) {
   return { tables, triggers: result.results.filter(row => row.type === "trigger") };
 }
 
-async function audit(context: BackupAuditContext, job: Job, event: string, reason?: string) {
+async function audit(context: ResetAuditContext, job: Job, event: string, reason?: string) {
   return prepareSecurityAudit(context, {
     actorId: job.actor_id, action: `ERP_RESET_${event}`, targetType: "ERP_RESET", targetId: job.id,
     outcome: reason ? "FAILURE" : "SUCCESS", context: { phase: job.phase, reason: reason ?? null },
@@ -62,21 +63,17 @@ async function getJob(db: D1Database, id: string) {
 
 export async function resetState(env: Env, job: Job): Promise<ErpResetRecord> {
   const state = JSON.parse(job.checkpoint) as Checkpoint;
-  const active = job.phase === "DRAINING"
-    ? await env.DB.prepare("SELECT COUNT(*) AS count, MIN(expires_at) AS earliest FROM erp_restore_requests WHERE expires_at IS NULL OR expires_at>?")
-      .bind(Date.now()).first<{ count: number; earliest: number | null }>()
-    : null;
   return {
     id: job.id,
     phase: job.phase,
     reason: state.reason,
     elapsedMs: state.drainStartedAt ? Math.max(0, Date.now() - state.drainStartedAt) : undefined,
-    activeRequests: active ? Number(active.count) : undefined,
-    earliestRequestExpiry: active?.earliest ?? undefined,
+    activeRequests: undefined,
+    earliestRequestExpiry: undefined,
   };
 }
 
-export async function startReset(context: BackupAuditContext, actorId: string, requestId: string) {
+export async function startReset(context: ResetAuditContext, actorId: string, requestId: string) {
   const { DB: db } = context.env;
   if (!await hasResetSchema(db)) throw new ApiError(503, "RESET_MIGRATION_REQUIRED", "Safe Reset Data requires migration 0111.");
   const prior = await db.prepare(`${selectJob} WHERE request_id=? AND actor_id=?`).bind(requestId, actorId).first<Job>();
@@ -101,7 +98,7 @@ export async function startReset(context: BackupAuditContext, actorId: string, r
     if (/UNIQUE constraint failed|ERP_RESTORE_IN_PROGRESS|ERP_PLAN_CHANGE_IN_PROGRESS/i.test(String(error))) {
       const retry = await db.prepare(`${selectJob} WHERE request_id=? AND actor_id=?`).bind(requestId, actorId).first<Job>();
       if (retry) return resetState(context.env, retry);
-      throw new ApiError(409, "MAINTENANCE_IN_PROGRESS", "A reset or restore already has the workspace in maintenance mode.");
+      throw new ApiError(409, "RESET_IN_PROGRESS", "A reset is already in progress.");
     }
     throw error;
   }
@@ -119,7 +116,7 @@ function guardResetLease(db: D1Database, job: Job, lease: string) {
     .bind(job.id, job.phase, lease);
 }
 
-async function resetDatabase(context: BackupAuditContext, job: Job, lease: string) {
+async function resetDatabase(context: ResetAuditContext, job: Job, lease: string) {
   const { DB: db } = context.env;
   const checkpoint = JSON.parse(job.checkpoint) as Checkpoint;
   const { tables, triggers } = await schema(db);
@@ -132,7 +129,7 @@ async function resetDatabase(context: BackupAuditContext, job: Job, lease: strin
     db.prepare("PRAGMA defer_foreign_keys=ON"),
     db.prepare(`INSERT INTO erp_restore_guard(id) SELECT CASE WHEN EXISTS (
       SELECT 1 FROM erp_reset_jobs WHERE id=? AND phase='DATABASE' AND lease_id=?
-      ) AND NOT EXISTS (SELECT 1 FROM erp_restore_requests)
+      )
       THEN 1 ELSE 0 END`).bind(job.id, lease),
     ...guards.map(trigger => db.prepare(`DROP TRIGGER ${quote(trigger.name)}`)),
     db.prepare("DELETE FROM activity_logs"),
@@ -148,15 +145,12 @@ async function resetDatabase(context: BackupAuditContext, job: Job, lease: strin
       emergency_contact_number=NULL,bank_account_holder_name=NULL,bank_account_number=NULL,bank_name=NULL,
       bank_ifsc_code=NULL,bank_branch_name=NULL WHERE id=?`).bind(job.actor_id),
     ...clear.map(table => db.prepare(`DELETE FROM ${quote(table)}`)),
-    // Backup catalog and recovery metadata are application data. They are
-    // cleared by the explicit reset operation; the R2 backup bucket itself is
-    // never detached or deleted by deployment.
-    ...["system_backups", "erp_backup_source_revision", "erp_backup_lifecycle_settings", "erp_backup_lifecycle_slots", "erp_backup_lifecycle_deletions", "erp_backup_lifecycle_leases", "erp_restore_jobs", "erp_restore_requests", "erp_restore_rows", "erp_restore_guard"].map(table => db.prepare(`DELETE FROM ${quote(table)}`)),
+    // Historical recovery metadata is inert after the application feature was
+    // removed. It is intentionally left untouched during deployment/reset.
     db.prepare("DELETE FROM system_settings"),
     db.prepare("DELETE FROM security_audit_logs WHERE target_type <> 'ERP_RESET' OR target_id <> ?").bind(job.id),
     db.prepare("DELETE FROM users WHERE id <> ?").bind(job.actor_id),
     ...guards.map(trigger => db.prepare(trigger.sql)),
-    db.prepare("UPDATE erp_backup_source_revision SET revision=revision+1 WHERE id=1"),
     db.prepare("INSERT INTO erp_restore_guard(id) SELECT 0 WHERE EXISTS (SELECT 1 FROM pragma_foreign_key_check)"),
     db.prepare("DELETE FROM erp_restore_guard WHERE id=1"),
     transition(db, job, lease, "FILES", { planToken: checkpoint.planToken }),
@@ -178,15 +172,6 @@ async function clearFiles(env: Env, job: Job, lease: string, state: Checkpoint) 
   }
   if (page.truncated) {
     await transition(env.DB, job, lease, job.phase, { ...state, after: page.objects.at(-1)!.key }).run();
-  } else if (!branding && env.BACKUPS) {
-    const backupPage = await env.BACKUPS.list({ limit: 100, startAfter: state.backupAfter });
-    const backupKeys = backupPage.objects.map(object => object.key);
-    if (backupKeys.length) await env.BACKUPS.delete(backupKeys);
-    if (backupPage.truncated) {
-      await transition(env.DB, job, lease, job.phase, { ...state, backupAfter: backupPage.objects.at(-1)!.key }).run();
-    } else {
-      await transition(env.DB, job, lease, "BRANDING", { planToken: state.planToken }).run();
-    }
   } else if (!branding) {
     await transition(env.DB, job, lease, "BRANDING", { planToken: state.planToken }).run();
   } else {
@@ -199,7 +184,7 @@ async function clearFiles(env: Env, job: Job, lease: string, state: Checkpoint) 
   }
 }
 
-async function verifyReset(context: BackupAuditContext, job: Job, lease: string, state: Checkpoint) {
+async function verifyReset(context: ResetAuditContext, job: Job, lease: string, state: Checkpoint) {
   const { DB: db, DOCUMENTS: documents } = context.env;
   const page = await documents.list({ limit: 100, startAfter: state.after });
   if (page.objects.some(object => isOperationalDocument(object.key))) {
@@ -233,7 +218,7 @@ async function verifyReset(context: BackupAuditContext, job: Job, lease: string,
   ]);
 }
 
-export async function advanceReset(context: BackupAuditContext, id: string, actorId: string) {
+export async function advanceReset(context: ResetAuditContext, id: string, actorId: string) {
   const { env } = context;
   if (!await hasResetSchema(env.DB)) throw new ApiError(503, "RESET_MIGRATION_REQUIRED", "Safe Reset Data requires migration 0111.");
   const job = await getJob(env.DB, id);
@@ -286,12 +271,12 @@ export async function advanceReset(context: BackupAuditContext, id: string, acto
 }
 
 /** Internal trusted continuation used only by the bound reset Workflow. */
-export async function advanceResetFromWorkflow(context: BackupAuditContext, id: string) {
+export async function advanceResetFromWorkflow(context: ResetAuditContext, id: string) {
   const job = await getJob(context.env.DB, id);
   return advanceReset(context, id, job.actor_id);
 }
 
-export async function failResetScheduling(context: BackupAuditContext, id: string, reason: string) {
+export async function failResetScheduling(context: ResetAuditContext, id: string, reason: string) {
   const job = await getJob(context.env.DB, id);
   if (job.phase !== "DRAINING") return;
   const lease = crypto.randomUUID();

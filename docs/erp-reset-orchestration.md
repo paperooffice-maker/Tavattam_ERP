@@ -33,8 +33,8 @@ Deploy the API Worker with the matching environment block in
 definition as part of the Worker deployment; no D1 migration is required.
 The existing environment-specific D1 database, documents R2 bucket, Durable
 Object, and runtime secrets remain the only application resources used by the
-reset. The separate Backup & Recovery feature continues to use its existing
-backup R2 bucket and services unchanged.
+reset. Historical backup buckets and objects are intentionally preserved but
+are no longer application bindings or reset targets.
 
 Do not reuse a Workflow name between Dev and Production. Do not point either
 environment's Workflow binding at the other environment's Worker or storage.

@@ -27,8 +27,8 @@ Expo EAS Workflows owns mobile releases. See
 Reset Data is a Super Admin-only destructive operation requiring password
 verification, exact confirmation text, and an additional production
 confirmation. It uses the short-lived `erp_reset_jobs` lock, deletes business
-rows in foreign-key-safe batches, clears operational `DOCUMENTS` files and
-stored application backup artifacts, preserves the `Plan` row and approved APK
+rows in foreign-key-safe batches, clears operational `DOCUMENTS` files,
+preserves historical recovery artifacts, the `Plan` row and approved APK
 artifacts, and verifies schema integrity before completion. It creates no
 backup and does not reseed business defaults.
 

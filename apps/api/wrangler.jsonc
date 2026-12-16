@@ -37,7 +37,6 @@
   ],
   "r2_buckets": [
     { "binding": "DOCUMENTS", "bucket_name": "g2c-construction-assets-local" },
-    { "binding": "BACKUPS", "bucket_name": "g2c-construction-backups-local" }
   ],
   // Existing Durable Object retained only for mobile release approval state.
   "durable_objects": { "bindings": [{ "name": "MAINTENANCE_GATE", "class_name": "MaintenanceGate" }] },
@@ -81,10 +80,7 @@
           "migrations_dir": "../../packages/database/migrations"
         }
       ],
-      "r2_buckets": [
-        { "binding": "DOCUMENTS", "bucket_name": "tavattam-erp-assets-dev", "remote": true },
-        { "binding": "BACKUPS", "bucket_name": "tavattam-erp-backups-dev", "remote": true }
-      ],
+      "r2_buckets": [{ "binding": "DOCUMENTS", "bucket_name": "tavattam-erp-assets-dev", "remote": true }],
       "durable_objects": { "bindings": [{ "name": "MAINTENANCE_GATE", "class_name": "MaintenanceGate" }] },
       "workflows": [{
         "name": "tavattam-erp-reset-dev",
@@ -124,10 +120,7 @@
           "migrations_dir": "../../packages/database/migrations"
         }
       ],
-      "r2_buckets": [
-        { "binding": "DOCUMENTS", "bucket_name": "tavattam-erp-assets" },
-        { "binding": "BACKUPS", "bucket_name": "tavattam-erp-backups" }
-      ],
+      "r2_buckets": [{ "binding": "DOCUMENTS", "bucket_name": "tavattam-erp-assets" }],
       "durable_objects": { "bindings": [{ "name": "MAINTENANCE_GATE", "class_name": "MaintenanceGate" }] },
       "migrations": [{ "tag": "maintenance-gate-v1", "new_sqlite_classes": ["MaintenanceGate"] }],
       "workflows": [{

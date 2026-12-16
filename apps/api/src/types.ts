@@ -5,7 +5,6 @@ import type { Permission } from "./lib/permissions";
 export interface Env {
   DB: D1Database;
   DOCUMENTS: R2Bucket;
-  BACKUPS?: R2Bucket;
   IMAGES: ImagesBinding;
   ENVIRONMENT: string;
   /** Deployment identity reported by /api/health: "local", "testing" or "production". */
@@ -33,7 +32,6 @@ export interface Env {
   ANDROID_APK_DOWNLOAD_URL?: string;
   MOBILE_RELEASE_UPLOAD_SECRET?: string;
   MAINTENANCE_GATE?: DurableObjectNamespace;
-  RELEASE_GATE_INITIAL_MODE?: "OPEN" | "MAINTENANCE";
   RELEASE_CONTROL_SECRET?: string;
   ERP_RESET_WORKFLOW?: {
     create(options?: { id?: string; params?: { jobId: string } }): Promise<{ id: string }>;

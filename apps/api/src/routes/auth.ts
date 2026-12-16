@@ -89,7 +89,7 @@ async function handleLogin(context: Context<AppBindings>, entry: "CUSTOMER" | "S
   const auditPortal = isSuperAdminEntry ? "SUPER_ADMIN" : portal ?? "UNSPECIFIED";
   const reset = await activeReset(context.env);
   if (reset && !isSuperAdminEntry) {
-    throw new ApiError(503, "WORKSPACE_MAINTENANCE", "The workspace is temporarily closed during data reset.");
+    throw new ApiError(503, "RESET_IN_PROGRESS", "Data reset is in progress. Super Admin login remains available.");
   }
   // Validate email punctuation if input appears to be an email address
   if (rawIdentifier.includes("@")) {

@@ -12,7 +12,6 @@ import { RESET_DEFAULT_TABLES, VERIFIED_OPERATIONAL_TABLES } from "./erp-reset-r
 const bindings = env as unknown as Env & { RESET_FIXTURE_MIGRATIONS: D1Migration[] };
 const db = bindings.DB;
 const documents = bindings.DOCUMENTS;
-const backups = bindings.BACKUPS;
 const context = { env: bindings, req: { header: () => undefined } };
 const password = "Local-only-Reset-Password!";
 const body = () => ({ requestId: crypto.randomUUID(), confirmationText: "RESET ERP DATA", password });
@@ -89,7 +88,6 @@ async function fixture() {
   await documents.put(versionedApk, "approved system asset");
   await documents.put(stagedManifest, "staged release manifest");
   await documents.put("orphan/upload.bin", "unlinked operational object");
-  await backups?.put("backups/existing.json", "existing recovery backup");
 }
 
 async function advanceToStop(id: string) {
@@ -130,7 +128,7 @@ describe("Safe ERP reset without reset-specific backup", () => {
       .bind(JSON.stringify({ reason: "fixture complete" }), started.id).run();
   });
 
-  it("executes all five reset stages, clears backups, and preserves only the initiating Super Admin", async () => {
+  it("executes all reset stages and preserves historical recovery artifacts and only the initiating Super Admin", async () => {
     const beforeCounts = await businessCounts();
     const started = await startReset(context, "super", crypto.randomUUID());
     expect((await advanceReset(context, started.id, "super")).phase).toBe("DATABASE");
@@ -142,8 +140,7 @@ describe("Safe ERP reset without reset-specific backup", () => {
     const executionStartedAt = performance.now();
     expect((await advanceToStop(started.id)).phase).toBe("COMPLETE");
     console.info(`[reset-test] five-stage execution: ${(performance.now() - executionStartedAt).toFixed(1)} ms`);
-    expect(await db.prepare("SELECT COUNT(*) AS count FROM system_backups").first("count")).toBe(0);
-    expect(await backups?.head("backups/existing.json")).toBeNull();
+    expect(await db.prepare("SELECT COUNT(*) AS count FROM system_backups").first("count")).toBe(1);
     expect(await db.prepare('SELECT plan_token FROM "Plan"').first("plan_token")).toBe(PLAN_TOKENS.BUSINESS);
     expect((await documents.list()).objects.map(object => object.key).sort()).toEqual([apk, stagedManifest, versionedApk].sort());
     expect(await db.prepare("SELECT id,role FROM users ORDER BY id").all()).toMatchObject({ results: [
@@ -153,7 +150,7 @@ describe("Safe ERP reset without reset-specific backup", () => {
     const afterCounts = await businessCounts();
     expect(Object.values(afterCounts).every(count => count === 0)).toBe(true);
     console.info(`[reset-test] business counts before=${JSON.stringify(beforeCounts)} after=${JSON.stringify(afterCounts)} restart=${JSON.stringify(await businessCounts())}`);
-    expect(await db.prepare("SELECT backup_time FROM erp_backup_lifecycle_settings").first("backup_time")).toBeNull();
+    expect(await db.prepare("SELECT backup_time FROM erp_backup_lifecycle_settings").first("backup_time")).toBe("03:45");
     expect(await db.prepare("SELECT 1 FROM security_audit_logs WHERE id='history'").first()).toBeNull();
     expect((await db.prepare("PRAGMA foreign_key_check").all()).results).toEqual([]);
   }, 30_000);

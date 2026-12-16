@@ -112,8 +112,8 @@ app.get("/api/health", async (context) => {
 app.use("/api/*", async (context, next) => {
   const path = context.req.path;
   if (path === "/api/health") return next();
-  // Authentication must remain reachable while the workspace is draining or
-  // in maintenance so recovery accounts can still establish a session.
+  // Authentication remains reachable while a reset is in progress so the
+  // Super Admin can establish a session and monitor recovery.
   const recoveryLogin = ["/api/auth/me", "/api/auth/login", "/api/auth/super-admin/login"].includes(path);
   if (recoveryLogin) return next();
   // Reset control/status calls are the recovery plane. They must remain
@@ -659,8 +659,8 @@ app.onError((error, context) => {
 
 export default Object.assign(app, {
   scheduled(_event: ScheduledController, env: AppBindings["Bindings"], context: ExecutionContext) {
-    // Reset recovery is independent of the ordinary workspace lease and must
-    // run on the five-minute cron as well as the hourly maintenance cron.
+    // Reset recovery is independent of ordinary application requests and runs
+    // on the five-minute recovery cron as well as the hourly cron.
     context.waitUntil(ensureActiveResetWorkflow(env).catch(error => {
       console.error("Could not ensure server-side reset orchestration", error);
     }));

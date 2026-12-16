@@ -4,8 +4,8 @@ import { Button, Dialog, EmptyState, ErrorNotice, Input } from "../components/ui
 import { api } from "../lib/api";
 
 const categories = {
-  AUTHENTICATION:"Authentication", ACCOUNTS:"Accounts", PERMISSIONS:"Permissions", PLANS:"Plan Management", BACKUP:"Backups",
-  RESTORE:"Restoration", RESET:"Reset Data", TECHNICAL:"Technical Settings", DATA_ACCESS:"Sensitive Access", BUSINESS:"Business Records",
+  AUTHENTICATION:"Authentication", ACCOUNTS:"Accounts", PERMISSIONS:"Permissions", PLANS:"Plan Management",
+  RESET:"Reset Data", TECHNICAL:"Technical Settings", DATA_ACCESS:"Sensitive Access", BUSINESS:"Business Records",
 };
 type Category = keyof typeof categories;
 type Activity = {
@@ -25,8 +25,7 @@ const titleCase = (key:string) => key.replace(/([a-z])([A-Z])/g,"$1 $2").replace
 const actionLabels: Record<string,string> = {
   AUTH_LOGIN:"Sign in", AUTH_LOGOUT:"Sign out", AUTH_SESSION_EXPIRED:"Session expired",
   AUTH_LOGIN_RATE_LIMITED:"Sign-in rate limit", PLAN_CHANGE_COMMITTED:"Plan changed",
-  PLAN_CHANGE_PREVIEW:"Plan change reviewed", ERP_BACKUP_REQUESTED:"Backup requested",
-  ERP_BACKUP_VERIFIED:"Backup verified", TECHNICAL_ATTENDANCE_MODE_UPDATED:"Development attendance mode updated",
+  PLAN_CHANGE_PREVIEW:"Plan change reviewed", TECHNICAL_ATTENDANCE_MODE_UPDATED:"Development attendance mode updated",
 };
 
 function actorLabel(activity: Activity) {

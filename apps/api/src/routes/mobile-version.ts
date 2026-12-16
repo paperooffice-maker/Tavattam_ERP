@@ -20,7 +20,7 @@ export const mobileVersionRoutes = new Hono<AppBindings>();
 const MAX_APK_SIZE_BYTES = 150 * 1024 * 1024; // 150 MB limit
 const MIN_APK_SIZE_BYTES = 10 * 1024; // 10 KB minimum
 function expectedPackageId(env: AppBindings["Bindings"]): string {
-  return env.ENVIRONMENT === "production" ? "com.go2clients.construction" : "com.go2clients.construction.dev";
+  return env.ENVIRONMENT === "production" ? "com.tavattam.erp.tracking" : "com.go2clients.construction.dev";
 }
 
 function getDefaultDownloadUrl(env: AppBindings["Bindings"]): string {

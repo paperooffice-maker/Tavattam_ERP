@@ -628,4 +628,33 @@ describe("Mobile Version System & Distribution Security", () => {
     }, approvalEnv);
     expect(reused.status).toBe(403);
   });
+
+  it("20. production staging accepts the authoritative Tavattam Android package and rejects the obsolete package", async () => {
+    const productionEnv = { ...baseEnv, ENVIRONMENT: "production" };
+    const wrongPackage = new FormData();
+    wrongPackage.append("apk", createFakeApkFile("wrong-package.apk", 15 * 1024, true));
+    wrongPackage.append("versionCode", "101");
+    wrongPackage.append("versionName", "2.0.0");
+    wrongPackage.append("packageId", "com.go2clients.construction");
+    wrongPackage.append("sourceCommit", "b".repeat(40));
+    wrongPackage.append("releaseEnvironment", "production");
+    const rejected = await app.request("/api/mobile/release/upload", {
+      method: "POST", headers: { Authorization: `Bearer ${validSecret}` }, body: wrongPackage,
+    }, productionEnv);
+    expect(rejected.status).toBe(422);
+    expect((await rejected.json<any>()).error.code).toBe("INVALID_PACKAGE_ID");
+
+    const validPackage = new FormData();
+    validPackage.append("apk", createFakeApkFile("tavattam-production.apk", 15 * 1024, true));
+    validPackage.append("versionCode", "101");
+    validPackage.append("versionName", "2.0.0");
+    validPackage.append("packageId", "com.tavattam.erp.tracking");
+    validPackage.append("sourceCommit", "b".repeat(40));
+    validPackage.append("releaseEnvironment", "production");
+    const accepted = await app.request("/api/mobile/release/upload", {
+      method: "POST", headers: { Authorization: `Bearer ${validSecret}` }, body: validPackage,
+    }, productionEnv);
+    expect(accepted.status).toBe(200);
+    expect((await accepted.json<any>()).packageId).toBe("com.tavattam.erp.tracking");
+  });
 });

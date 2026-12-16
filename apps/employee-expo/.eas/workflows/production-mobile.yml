@@ -9,6 +9,10 @@ on:
         description: "Successfully deployed main commit SHA"
         required: true
         type: string
+      release_mode:
+        description: "skip, ota, or native"
+        required: true
+        type: string
 
 concurrency:
   group: production-mobile-${{ github.ref_name }}
@@ -51,6 +55,7 @@ jobs:
   build_android:
     name: Build fresh production APK
     needs: [verify_production_deployment]
+    if: ${{ inputs.release_mode == 'native' }}
     type: build
     params:
       platform: android
@@ -59,6 +64,7 @@ jobs:
   stage_native_apk:
     name: Verify and stage native production APK
     needs: [build_android]
+    if: ${{ inputs.release_mode == 'native' }}
     environment: production
     image: sdk-52
     env:
@@ -126,3 +132,13 @@ jobs:
             *) fail "Production release API rejected APK (HTTP $UPLOAD_STATUS)" ;;
           esac
           echo "APK v${VERSION_CODE} staged; protected approval is still required before publication. Checksum: ${CHECKSUM}"
+  publish_ota:
+    name: Publish compatible production OTA
+    needs: [verify_production_deployment]
+    if: ${{ inputs.release_mode == 'ota' }}
+    type: update
+    environment: production
+    params:
+      platform: android
+      channel: production
+      message: "Compatible production mobile update for ${{ inputs.git_ref }}"

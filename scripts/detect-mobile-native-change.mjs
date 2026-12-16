@@ -21,7 +21,9 @@ if (!base) fail("Usage: node scripts/detect-mobile-native-change.mjs --base <com
 
 const files = git("diff", "--name-only", base, head).split(/\r?\n/).filter(Boolean);
 const reasons = [];
-const mobileChanged = files.some((file) => /^apps\/employee-expo\//.test(file) || /^packages\/shared\//.test(file));
+const mobileChanged = files.some((file) =>
+  /^packages\/shared\//.test(file) ||
+  /^apps\/employee-expo\/(?:src\/|App\.tsx$|index\.|package\.json$|package-lock\.json$|app\.json$|app\.config\.ts$|eas\.json$|plugins\/|assets\/)/.test(file));
 const nativePackagePattern = /^(expo($|-)|@expo\/|react-native($|-)|@react-native\/|react-native-)/;
 const nativeConfigPattern = /(^|\n)[+\-]\s*["']?(plugins|permissions|runtimeVersion|versionCode|version|package|android|ios|icon|splash|updates)["']?\s*:/;
 

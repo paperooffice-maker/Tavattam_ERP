@@ -130,7 +130,7 @@ describe("Safe ERP reset without reset-specific backup", () => {
       .bind(JSON.stringify({ reason: "fixture complete" }), started.id).run();
   }, 30_000);
 
-  it("executes all five reset stages, preserves backups and protected data, and resumes after an interrupted file step", async () => {
+  it("executes all five reset stages, preserves backups and only the initiating Super Admin, and resumes after an interrupted file step", async () => {
     const started = await startReset(context, "super", crypto.randomUUID());
     expect((await advanceReset(context, started.id, "super")).phase).toBe("DATABASE");
     const database = await advanceReset(context, started.id, "super");
@@ -146,7 +146,7 @@ describe("Safe ERP reset without reset-specific backup", () => {
     expect(await db.prepare('SELECT plan_token FROM "Plan"').first("plan_token")).toBe(PLAN_TOKENS.BUSINESS);
     expect((await documents.list()).objects.map(object => object.key).sort()).toEqual([apk, stagedManifest, versionedApk].sort());
     expect(await db.prepare("SELECT id,role FROM users ORDER BY id").all()).toMatchObject({ results: [
-      { id: "owner", role: "OWNER" }, { id: "super", role: "SUPER_ADMIN" },
+      { id: "super", role: "SUPER_ADMIN" },
     ] });
     expect(await db.prepare("SELECT COUNT(*) AS count FROM ledger_entries").first("count")).toBe(0);
     expect(await db.prepare("SELECT available_paise,reserved_paise FROM financial_accounts WHERE id='company-funds'").first())

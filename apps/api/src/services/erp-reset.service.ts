@@ -16,7 +16,6 @@ export type ResetWorkflowState = ErpResetRecord;
 type Checkpoint = { after?: string; reason?: string; drainStartedAt?: number };
 const resetDrainTimeoutMs = 5 * 60_000;
 const activePhase = "phase NOT IN ('COMPLETE','FAILED')";
-const protectedRoles = "('OWNER','SUPER_ADMIN')";
 const quote = (name: string) => '"' + name.replaceAll('"', '""') + '"';
 const selectJob = "SELECT id,actor_id,phase,checkpoint FROM erp_reset_jobs";
 const logo = (key: string) => key.startsWith("branding/");
@@ -126,21 +125,20 @@ async function resetDatabase(context: BackupAuditContext, job: Job, lease: strin
       ) AND NOT EXISTS (SELECT 1 FROM erp_restore_requests)
       THEN 1 ELSE 0 END`).bind(job.id, lease),
     ...guards.map(trigger => db.prepare(`DROP TRIGGER ${quote(trigger.name)}`)),
-    db.prepare(`DELETE FROM activity_logs WHERE actor_id NOT IN (SELECT id FROM users WHERE role='SUPER_ADMIN')`),
-    db.prepare("UPDATE activity_logs SET project_id=NULL WHERE project_id IS NOT NULL"),
+    db.prepare("DELETE FROM activity_logs"),
     db.prepare(`UPDATE security_audit_logs SET context_json=json_set(
       CASE WHEN json_valid(context_json) THEN
         CASE WHEN json_type(context_json)='object' THEN context_json ELSE json_object('preResetContext',context_json) END
       ELSE json_object('preResetContext',context_json) END,
       '$.preResetActorId', actor_id), actor_id=NULL
-      WHERE actor_id IN (SELECT id FROM users WHERE role NOT IN ${protectedRoles})`),
-    db.prepare(`DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE role NOT IN ${protectedRoles})`),
-    db.prepare(`DELETE FROM user_module_permissions WHERE user_id IN (SELECT id FROM users WHERE role NOT IN ${protectedRoles})`),
+      WHERE actor_id IS NOT NULL AND actor_id <> ?`).bind(job.actor_id),
+    db.prepare("DELETE FROM sessions WHERE user_id <> ? OR user_id IS NULL").bind(job.actor_id),
+    db.prepare("DELETE FROM user_module_permissions WHERE user_id <> ? OR user_id IS NULL").bind(job.actor_id),
     db.prepare(`UPDATE users SET department=NULL,department_id=NULL,avatar_url=NULL,avatar_r2_key=NULL,address=NULL,
       emergency_contact_number=NULL,bank_account_holder_name=NULL,bank_account_number=NULL,bank_name=NULL,
-      bank_ifsc_code=NULL,bank_branch_name=NULL WHERE role IN ${protectedRoles}`),
+      bank_ifsc_code=NULL,bank_branch_name=NULL WHERE id=?`).bind(job.actor_id),
     ...clear.map(table => db.prepare(`DELETE FROM ${quote(table)}${table === "system_settings" ? " WHERE key<>'company_branding'" : ""}`)),
-    db.prepare(`DELETE FROM users WHERE role NOT IN ${protectedRoles}`),
+    db.prepare("DELETE FROM users WHERE id <> ?").bind(job.actor_id),
     ...guards.map(trigger => db.prepare(trigger.sql)),
     db.prepare("UPDATE erp_backup_source_revision SET revision=revision+1 WHERE id=1"),
     db.prepare("INSERT INTO erp_restore_guard(id) SELECT 0 WHERE EXISTS (SELECT 1 FROM pragma_foreign_key_check)"),
@@ -193,10 +191,10 @@ async function verifyReset(context: BackupAuditContext, job: Job, lease: string,
     db.prepare(`SELECT (SELECT COUNT(*) FROM financial_accounts)=1 AND EXISTS (
       SELECT 1 FROM financial_accounts WHERE id='company-funds' AND holder_type='COMPANY' AND available_paise=0 AND reserved_paise=0
       ) AND EXISTS (SELECT 1 FROM users WHERE role='SUPER_ADMIN' AND id=? AND is_active=1)
-      AND NOT EXISTS (SELECT 1 FROM users WHERE role NOT IN ${protectedRoles})
+      AND NOT EXISTS (SELECT 1 FROM users WHERE id<>?)
       AND (SELECT COUNT(*) FROM shifts WHERE id='shift_gen')=1 AND (SELECT COUNT(*) FROM leave_types)=4
       AND EXISTS (SELECT 1 FROM attendance_settings WHERE id='default' AND tracking_enabled=0)
-      AND EXISTS (SELECT 1 FROM employee_tracking_settings WHERE id='default' AND is_enabled=0 AND mobile_enabled=0) AS ok`).bind(job.actor_id),
+      AND EXISTS (SELECT 1 FROM employee_tracking_settings WHERE id='default' AND is_enabled=0 AND mobile_enabled=0) AS ok`).bind(job.actor_id, job.actor_id),
     db.prepare("SELECT NOT EXISTS (SELECT 1 FROM pragma_foreign_key_check) AS ok"),
     db.prepare("SELECT COUNT(*)=1 AND MIN(quick_check)='ok' AS ok FROM pragma_quick_check"),
   ]);

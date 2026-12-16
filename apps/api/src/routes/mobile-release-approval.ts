@@ -7,7 +7,7 @@ import type { AppBindings } from "../types";
 import { getMinimumMobileVersionCode, matchesArtifactChecksum, promoteStagedMobileRelease } from "./mobile-version";
 
 function expectedPackageId(env: AppBindings["Bindings"]) {
-  return env.ENVIRONMENT === "production" ? "com.go2clients.construction" : "com.go2clients.construction.dev";
+  return env.ENVIRONMENT === "production" ? "com.tavattam.erp.tracking" : "com.go2clients.construction.dev";
 }
 const approvalRoutes = new Hono<AppBindings>();
 

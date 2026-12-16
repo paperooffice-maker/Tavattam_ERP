@@ -124,8 +124,11 @@ for (const [file, apiUrl] of [
   }
 }
 const productionMobile = readFileSync(resolve("apps/employee-expo/.eas/workflows/production-mobile.yml"), "utf8");
-if (/type: update/.test(productionMobile) || /get-build|fingerprint/.test(productionMobile)) {
-  fail("production-mobile.yml must always create a fresh APK and must not publish OTA or reuse a build");
+if (!/release_mode:/.test(productionMobile) || !/inputs\.release_mode/.test(productionMobile)) {
+  fail("production-mobile.yml must declare and honor the release_mode decision");
+}
+if (!/type: update/.test(productionMobile) || !/type: build/.test(productionMobile) || !/stage_native_apk/.test(productionMobile)) {
+  fail("production-mobile.yml must support both compatible OTA updates and native APK staging");
 }
 const expoConfig = JSON.parse(readFileSync(resolve("apps/employee-expo/app.json"), "utf8")).expo;
 assertEqual(expoConfig.owner, "go2clients-app", "Expo owner");

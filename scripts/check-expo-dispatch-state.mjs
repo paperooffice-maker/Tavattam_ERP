@@ -35,7 +35,31 @@ async function githubJson(url) {
   return response.json();
 }
 
+async function readDurableState() {
+  const response = await fetch(`${base}/contents/.github/mobile-release-state.json?ref=mobile-release-state`, { headers });
+  if (response.status === 404) return null;
+  if (!response.ok) fail(`GitHub durable release-state request returned HTTP ${response.status}; dispatch is blocked.`);
+  const payload = await response.json();
+  if (!payload?.content) fail("GitHub durable release-state response was invalid; dispatch is blocked.");
+  try { return JSON.parse(Buffer.from(payload.content.replace(/\s/g, ""), "base64").toString("utf8")); }
+  catch { fail("GitHub durable release-state content was invalid; dispatch is blocked."); }
+}
+
 const base = `https://api.github.com/repos/${repository}`;
+const durable = await readDurableState();
+if (durable?.commit?.toLowerCase() === commit.toLowerCase()) {
+  if (durable.status === "success") {
+    setDispatchRequired("false");
+    console.log("APK dispatch skipped — already dispatched for this commit.");
+    process.exit(0);
+  }
+  if (["dispatched"].includes(durable.status) && durable.runId) {
+    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `dispatch_required=false\nreuse_workflow_run_id=${durable.runId}\n`);
+    console.log(`Reusing existing Expo workflow ${durable.runId} for ${commit}.`);
+    process.exit(0);
+  }
+  fail(`Existing Expo release state is ${durable.status || "ambiguous"}; dispatch is blocked.`);
+}
 const runsPayload = await githubJson(`${base}/actions/runs?head_sha=${commit}&per_page=100`);
 if (!Array.isArray(runsPayload.workflow_runs)) fail("GitHub workflow state response was invalid; dispatch is blocked.");
 

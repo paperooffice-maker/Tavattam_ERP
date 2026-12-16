@@ -191,7 +191,7 @@ jobs:
       group: expo-production-dispatch-${{ github.sha }}
       cancel-in-progress: false
     permissions:
-      contents: read
+      contents: write
       actions: read
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
@@ -202,22 +202,67 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 0
           ref: ${{ github.sha }}
-      - name: Require Expo authentication
+      - name: Classify mobile release against the durable baseline
+        id: classify_mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASELINE_SHA="$(git ls-remote origin refs/heads/mobile-production-baseline | awk '{print $1}')"
+          if [ -z "$BASELINE_SHA" ]; then BASELINE_SHA="$(git rev-list --max-parents=0 HEAD)"; fi
+          export MOBILE_BASELINE_SHA="$BASELINE_SHA"
+          node scripts/classify-mobile-release.mjs
+      - name: Require Expo authentication for mobile operations
+        if: steps.classify_mobile.outputs.mode != 'skip'
         run: test -n "$EXPO_TOKEN"
       - name: Check existing dispatch reservation
         id: check_dispatch
+        if: steps.classify_mobile.outputs.mode != 'skip'
         run: node scripts/check-expo-dispatch-state.mjs
       - name: Dispatch exact deployed commit to Expo
         id: expo_dispatch
-        if: steps.check_dispatch.outputs.dispatch_required == 'true'
+        if: steps.classify_mobile.outputs.mode != 'skip' && steps.check_dispatch.outputs.dispatch_required == 'true'
+        env:
+          MOBILE_RELEASE_MODE: ${{ steps.classify_mobile.outputs.mode }}
         run: node scripts/dispatch-expo-production.mjs
+      - name: Persist dispatched Expo workflow state
+        if: steps.expo_dispatch.outputs.expo_workflow_run_id != ''
+        env:
+          EXPO_WORKFLOW_RUN_ID: ${{ steps.expo_dispatch.outputs.expo_workflow_run_id }}
+          MOBILE_RELEASE_MODE: ${{ steps.classify_mobile.outputs.mode }}
+          MOBILE_RELEASE_STATE_STATUS: dispatched
+        run: node scripts/persist-expo-release-state.mjs
+      - name: Monitor the complete Expo workflow
+        id: monitor_expo
+        if: steps.expo_dispatch.outputs.expo_workflow_run_id != '' || steps.check_dispatch.outputs.reuse_workflow_run_id != ''
+        env:
+          EXPO_WORKFLOW_RUN_ID: ${{ steps.expo_dispatch.outputs.expo_workflow_run_id || steps.check_dispatch.outputs.reuse_workflow_run_id }}
+          MOBILE_RELEASE_MODE: ${{ steps.classify_mobile.outputs.mode }}
+          EXPO_OWNER: go2clients-app
+        run: node scripts/monitor-expo-workflow.mjs
+      - name: Persist final Expo workflow state
+        if: always() && steps.classify_mobile.outputs.mode != 'skip' && (steps.expo_dispatch.outputs.expo_workflow_run_id != '' || steps.check_dispatch.outputs.reuse_workflow_run_id != '')
+        env:
+          EXPO_WORKFLOW_RUN_ID: ${{ steps.expo_dispatch.outputs.expo_workflow_run_id || steps.check_dispatch.outputs.reuse_workflow_run_id }}
+          MOBILE_RELEASE_MODE: ${{ steps.classify_mobile.outputs.mode }}
+          MOBILE_RELEASE_STATE_STATUS: ${{ steps.monitor_expo.outcome == 'success' && steps.monitor_expo.outputs.expo_status == 'success' && 'success' || 'ambiguous' }}
+        run: node scripts/persist-expo-release-state.mjs
+      - name: Advance the durable mobile baseline
+        if: steps.classify_mobile.outputs.mode == 'skip' || steps.monitor_expo.outputs.expo_status == 'success' || steps.check_dispatch.outputs.dispatch_required == 'false'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git push origin "$DEPLOYED_COMMIT:refs/heads/mobile-production-baseline"
       - name: Report Expo dispatch
         if: always()
         run: |
           echo "### Production mobile dispatch" >> "$GITHUB_STEP_SUMMARY"
           echo "- Commit: $DEPLOYED_COMMIT" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Decision: ${{ steps.classify_mobile.outputs.mode || 'unknown' }}" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ steps.classify_mobile.outputs.mode }}" = "skip" ]; then
+            echo "- SKIPPED — no relevant mobile changes." >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [ "${{ steps.check_dispatch.outputs.dispatch_required }}" = "false" ]; then
             echo "- APK dispatch skipped — already dispatched for this commit." >> "$GITHUB_STEP_SUMMARY"
           fi

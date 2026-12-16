@@ -4,6 +4,7 @@ const token = process.env.EXPO_TOKEN;
 const appId = process.env.EXPO_PROJECT_ID;
 const gitRef = process.env.DEPLOYED_COMMIT;
 const workflowFile = process.env.EXPO_WORKFLOW_FILE || "production-mobile.yml";
+const releaseMode = process.env.MOBILE_RELEASE_MODE || "native";
 
 function fail(message) {
   console.error(`Expo production dispatch failed: ${message}`);
@@ -22,7 +23,7 @@ const response = await fetch("https://api.expo.dev/v2/workflows/dispatch", {
     Authorization: `Bearer ${token}`,
     "Content-Type": "application/json",
   },
-  body: JSON.stringify({ appId, gitRef, fileName: workflowFile, inputs: { git_ref: gitRef } }),
+  body: JSON.stringify({ appId, gitRef, fileName: workflowFile, inputs: { git_ref: gitRef, release_mode: releaseMode } }),
 });
 
 const body = await response.text();
@@ -35,7 +36,7 @@ try {
 
 if (!response.ok) fail(`Expo returned HTTP ${response.status}; no retry was attempted.`);
 
-const runId = payload.id ?? payload.workflowRunId ?? payload.runId ?? payload.data?.id;
+const runId = payload.data?.id ?? payload.id ?? payload.workflowRunId ?? payload.runId;
 if (!runId) fail("Expo dispatch response did not contain a workflow run identifier; no retry was attempted.");
 
 if (process.env.GITHUB_OUTPUT) {

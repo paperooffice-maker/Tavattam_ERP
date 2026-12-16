@@ -186,9 +186,12 @@ jobs:
     needs: deploy_production
     if: github.ref == 'refs/heads/main' && needs.deploy_production.result == 'success'
     runs-on: ubuntu-latest
+    concurrency:
+      group: expo-production-dispatch-${{ github.sha }}
+      cancel-in-progress: false
     permissions:
       contents: read
-      actions: write
+      actions: read
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -204,19 +207,6 @@ jobs:
         run: test -n "$EXPO_TOKEN"
       - name: Check existing dispatch reservation
         run: node scripts/check-expo-dispatch-state.mjs
-      - name: Reserve this commit for one Expo dispatch
-        run: |
-          set -euo pipefail
-          mkdir -p .expo-dispatch-reservation
-          cat > .expo-dispatch-reservation/reservation.json <<EOF
-          {"commit":"${DEPLOYED_COMMIT}","projectId":"${EXPO_PROJECT_ID}","workflow":"${EXPO_WORKFLOW_FILE}","runId":"${GITHUB_RUN_ID}","runAttempt":"${GITHUB_RUN_ATTEMPT}"}
-          EOF
-      - uses: actions/upload-artifact@v4
-        with:
-          name: expo-dispatch-reservation-${{ github.sha }}
-          path: .expo-dispatch-reservation/reservation.json
-          if-no-files-found: error
-          retention-days: 90
       - name: Dispatch exact deployed commit to Expo
         id: expo_dispatch
         run: node scripts/dispatch-expo-production.mjs

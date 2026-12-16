@@ -1,6 +1,8 @@
 const token = process.env.GITHUB_TOKEN;
 const repository = process.env.GITHUB_REPOSITORY;
 const commit = process.env.DEPLOYED_COMMIT;
+const currentRunId = process.env.GITHUB_RUN_ID;
+const currentAttempt = Number(process.env.GITHUB_RUN_ATTEMPT || "1");
 
 function fail(message) {
   console.error(`Expo dispatch state check failed: ${message}`);
@@ -10,26 +12,45 @@ function fail(message) {
 if (!token) fail("GITHUB_TOKEN is required.");
 if (!repository || !/^[^/]+\/[^/]+$/.test(repository)) fail("GITHUB_REPOSITORY is invalid.");
 if (!commit || !/^[0-9a-f]{40}$/i.test(commit)) fail("DEPLOYED_COMMIT must be the exact 40-character deployed commit SHA.");
+if (!currentRunId || !/^\d+$/.test(currentRunId)) fail("GITHUB_RUN_ID is required.");
+if (!Number.isInteger(currentAttempt) || currentAttempt < 1) fail("GITHUB_RUN_ATTEMPT is invalid.");
 
-const artifactName = `expo-dispatch-reservation-${commit.toLowerCase()}`;
-const response = await fetch(
-  `https://api.github.com/repos/${repository}/actions/artifacts?name=${encodeURIComponent(artifactName)}&per_page=100`,
-  {
-    headers: {
-      Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${token}`,
-      "X-GitHub-Api-Version": "2022-11-28",
-    },
-  },
-);
+const headers = {
+  Accept: "application/vnd.github+json",
+  Authorization: `Bearer ${token}`,
+  "X-GitHub-Api-Version": "2022-11-28",
+};
 
-if (!response.ok) fail(`GitHub artifact state returned HTTP ${response.status}; dispatch is blocked.`);
-const payload = await response.json();
-if (!Array.isArray(payload.artifacts)) fail("GitHub artifact state response was invalid; dispatch is blocked.");
-
-if (payload.artifacts.some((artifact) => artifact.name === artifactName && artifact.expired !== true)) {
-  console.error(`An Expo dispatch reservation already exists for ${commit}; dispatch is blocked to prevent duplication.`);
-  process.exit(2);
+async function githubJson(url) {
+  const response = await fetch(url, { headers });
+  if (!response.ok) fail(`GitHub state request returned HTTP ${response.status}; dispatch is blocked.`);
+  return response.json();
 }
 
-console.log(`No existing Expo dispatch reservation found for ${commit}.`);
+const base = `https://api.github.com/repos/${repository}`;
+const runsPayload = await githubJson(`${base}/actions/runs?head_sha=${commit}&per_page=100`);
+if (!Array.isArray(runsPayload.workflow_runs)) fail("GitHub workflow state response was invalid; dispatch is blocked.");
+
+async function jobsFor(runId, attempt) {
+  const url = attempt
+    ? `${base}/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=100`
+    : `${base}/actions/runs/${runId}/jobs?per_page=100`;
+  const payload = await githubJson(url);
+  if (!Array.isArray(payload.jobs)) fail("GitHub job state response was invalid; dispatch is blocked.");
+  return payload.jobs;
+}
+
+for (const run of runsPayload.workflow_runs) {
+  const runId = String(run.id);
+  const attempts = runId === currentRunId ? Array.from({ length: Math.max(0, currentAttempt - 1) }, (_, index) => index + 1) : [null];
+  for (const attempt of attempts) {
+    const jobs = await jobsFor(runId, attempt);
+    const dispatchJob = jobs.find((job) => job.name === "Dispatch production Expo APK");
+    if (!dispatchJob) continue;
+    if (dispatchJob.conclusion === "skipped") continue;
+    console.error(`A prior production Expo dispatch job exists for ${commit} (run ${runId}${attempt ? ` attempt ${attempt}` : ""}); dispatch is blocked to prevent duplication.`);
+    process.exit(2);
+  }
+}
+
+console.log(`No prior production Expo dispatch job found for ${commit}.`);

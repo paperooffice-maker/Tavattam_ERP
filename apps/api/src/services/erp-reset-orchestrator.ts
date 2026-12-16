@@ -14,9 +14,11 @@ const workflowContext = (env: Env) => ({ env, req: { header: () => undefined } }
  */
 export class ErpResetWorkflow extends WorkflowEntrypoint<Env, ResetWorkflowParams> {
   override async run(event: Readonly<WorkflowEvent<ResetWorkflowParams>>, step: WorkflowStep) {
+    let iteration = 0;
     for (;;) {
+      iteration += 1;
       const state = await step.do<ResetWorkflowState>(
-        "advance reset checkpoint",
+        `advance reset checkpoint-${iteration}`,
         {
           retries: { limit: 3, delay: "5 seconds", backoff: "exponential" },
           timeout: "5 minutes",
@@ -26,8 +28,8 @@ export class ErpResetWorkflow extends WorkflowEntrypoint<Env, ResetWorkflowParam
       if (state.phase === "COMPLETE" || state.phase === "FAILED") return state;
       // DRAINING intentionally waits between checks. Other checkpoints are
       // advanced immediately because the runner already bounds each call.
-      if (state.phase === "DRAINING") await step.sleep("wait for workspace drain", "1 second");
-      else if (state.reason) await step.sleep("wait before checkpoint retry", "5 seconds");
+      if (state.phase === "DRAINING") await step.sleep(`wait for workspace drain-${iteration}`, "1 second");
+      else if (state.reason) await step.sleep(`wait before checkpoint retry-${iteration}`, "5 seconds");
     }
   }
 }
@@ -52,6 +54,12 @@ export async function ensureResetWorkflow(env: Env, jobId: string) {
     if (status.status === "complete") {
       const job = await activeReset(env);
       if (!job) return;
+      // A Workflow can finish after the Worker has persisted an active
+      // checkpoint (for example after a platform interruption). The DB
+      // checkpoint is authoritative and every stage is idempotent, so resume
+      // the same instance instead of leaving the reset stranded.
+      await instance.restart();
+      return;
     }
     throw createError;
   }

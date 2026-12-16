@@ -140,7 +140,9 @@ export function DataManagementSection() {
           {label}
         </li>)}
       </ol>}
-      {reset?.phase === "DRAINING" && <p role="status" className="text-sm text-slate-600">Waiting for current workspace requests to finish.</p>}
+      {reset?.phase === "DRAINING" && <p role="status" className="text-sm text-slate-600">
+        Waiting for current workspace requests to finish{typeof reset.activeRequests === "number" ? ` (${reset.activeRequests} active lease${reset.activeRequests === 1 ? "" : "s"})` : ""}.
+      </p>}
       {reset?.phase === "COMPLETE" && <div role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
         <p className="font-semibold">Reset completed. Workspace checks passed.</p>
         <Button className="mt-2" variant="secondary" onClick={() => window.location.reload()}>Reload Workspace</Button>

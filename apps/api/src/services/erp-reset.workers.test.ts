@@ -142,6 +142,25 @@ describe("Safe ERP reset without reset-specific backup", () => {
       .bind(JSON.stringify({ reason: "fixture complete" }), started.id).run();
   }, 30_000);
 
+  it("fails bounded drain without deleting a non-expired lease", async () => {
+    const started = await startReset(context, "super", crypto.randomUUID());
+    const startedAt = Date.now() - 6 * 60_000;
+    try {
+      await db.batch([
+        db.prepare("UPDATE erp_reset_jobs SET checkpoint=? WHERE id=?")
+          .bind(JSON.stringify({ drainStartedAt: startedAt }), started.id),
+        db.prepare("INSERT INTO erp_restore_requests(id,expires_at) VALUES ('stale-but-not-expired',?)")
+          .bind(Date.now() + 60_000),
+      ]);
+      const failed = await advanceReset(context, started.id, "super");
+      expect(failed.phase).toBe("FAILED");
+      expect(failed.reason).toContain("1 active workspace request lease");
+      expect(await db.prepare("SELECT 1 FROM erp_restore_requests WHERE id='stale-but-not-expired'").first()).not.toBeNull();
+    } finally {
+      await db.prepare("DELETE FROM erp_restore_requests WHERE id='stale-but-not-expired'").run();
+    }
+  }, 30_000);
+
   it("executes all five reset stages, preserves backups and only the initiating Super Admin, and resumes after an interrupted file step", async () => {
     const beforeCounts = await businessCounts();
     const started = await startReset(context, "super", crypto.randomUUID());

@@ -5,7 +5,7 @@ import { ApiError } from "../lib/http";
 import type { Env } from "../types";
 import { corruptBackup, loadRecoveryManifest, readRecoveryArtifact, type RecoveryManifest } from "./erp-backup-archive.service";
 import { backupLifecyclePrefix, planChangeInfrastructurePrefix, resetInfrastructurePrefix, backupSchemaSql, mapBackupFileReferences, type BackupRow } from "./erp-backup.service";
-import { hasPlanChangeSchema, hasRestoreSchema } from "./erp-maintenance.service";
+import { hasPlanChangeSchema, hasRestoreSchema } from "./system-integrity.service";
 
 const rowSchema = z.array(z.object({
   rowid: z.string().regex(/^-?\d+$/),

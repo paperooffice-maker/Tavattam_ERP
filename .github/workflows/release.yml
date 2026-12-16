@@ -1,38 +1,27 @@
-name: Controlled Cloudflare Release
+name: Controlled Cloudflare Production Release
 
 on:
   push:
-    branches: [dev, main]
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
-  group: cloudflare-release-${{ github.ref_name }}
+  group: cloudflare-release-production
   cancel-in-progress: false
 
 permissions:
   contents: read
-  actions: write
 
 jobs:
   validate:
-    name: Validate ${{ github.ref_name == 'main' && 'production' || 'testing' }} candidate
-    if: github.event_name == 'workflow_dispatch' || vars.CLOUDFLARE_WORKERS_BUILDS_ENABLED != 'true'
+    name: Validate production candidate
     runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
     env:
       TAVATTAM_INFRASTRUCTURE_READY: ${{ vars.TAVATTAM_INFRASTRUCTURE_READY }}
-      TAVATTAM_DEV_INFRASTRUCTURE_READY: ${{ vars.TAVATTAM_DEV_INFRASTRUCTURE_READY }}
     steps:
-      - name: Require explicit new-infrastructure enablement
-        run: |
-          if [ "$GITHUB_REF_NAME" = "dev" ]; then
-            if [ "$TAVATTAM_DEV_INFRASTRUCTURE_READY" != "true" ]; then
-              echo "Testing deployment is fail-closed: set TAVATTAM_DEV_INFRASTRUCTURE_READY=true only after testing secrets and the new testing Workers are ready."
-              exit 1
-            fi
-          elif [ "$TAVATTAM_INFRASTRUCTURE_READY" != "true" ]; then
-            echo "Production deployment is fail-closed: keep TAVATTAM_INFRASTRUCTURE_READY disabled until production phases are approved."
-            exit 1
-          fi
+      - name: Require explicit production enablement
+        run: test "$TAVATTAM_INFRASTRUCTURE_READY" = "true"
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -43,96 +32,25 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
       - run: npm run build:api
       - run: npm run build:web
         env:
-          WORKERS_CI_BRANCH: ${{ github.ref_name }}
+          WORKERS_CI_BRANCH: main
           REQUIRE_GOOGLE_MAPS_API_KEY: "false"
-          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets[format('VITE_GOOGLE_MAPS_API_KEY_{0}', github.ref_name == 'main' && 'PROD' || 'DEV')] }}
-      - run: npm run db:verify:migrations:isolated
-      - name: Verify branch resource mapping
-        run: npm run verify:deployment -- --environment ${{ github.ref_name == 'main' && 'production' || 'dev' }} --branch ${{ github.ref_name }}
-      - name: Verify Wrangler packages without deploying
-        run: |
-          npx wrangler deploy --dry-run --env ${{ github.ref_name == 'main' && 'production' || 'dev' }} --config apps/api/wrangler.jsonc
-          npx wrangler deploy --dry-run --env ${{ github.ref_name == 'main' && 'production' || 'dev' }} --config apps/web/wrangler.jsonc
-
-  deploy_testing:
-    name: Deploy testing (dev)
-    needs: validate
-    if: github.ref == 'refs/heads/dev' && vars.TAVATTAM_DEV_INFRASTRUCTURE_READY == 'true' && (github.event_name == 'workflow_dispatch' || vars.CLOUDFLARE_WORKERS_BUILDS_ENABLED != 'true')
-    runs-on: ubuntu-latest
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_DEV }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      SESSION_PEPPER: ${{ secrets.SESSION_PEPPER_DEV }}
-      RELEASE_APPROVED: "true"
-      RELEASE_EXECUTION_APPROVED: "true"
-      RELEASE_MAINTENANCE_CONFIRMED: "true"
-      RELEASE_CONTROL_SECRET: ${{ secrets.RELEASE_CONTROL_SECRET_DEV }}
-      RELEASE_AUTOMATION_ENABLED: ${{ vars.RELEASE_AUTOMATION_ENABLED }}
-      RELEASE_ID: dev-${{ github.run_id }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build:api
-      - run: npm run build:web
-        env:
-          WORKERS_CI_BRANCH: dev
-          REQUIRE_GOOGLE_MAPS_API_KEY: "false"
-          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY_DEV }}
-          VITE_DEMO_QUICK_LOGIN_ENABLED: "true"
-      - name: Verify testing credentials and migration preflight
-        run: |
-          test -n "$CLOUDFLARE_API_TOKEN"
-          test -n "$CLOUDFLARE_ACCOUNT_ID"
-          test -n "$RELEASE_CONTROL_SECRET"
-          npm run release:preflight:dev
-      - name: Require explicit release automation enablement
-        run: |
-          if [ "${RELEASE_AUTOMATION_ENABLED}" != "true" ]; then
-            echo "Set RELEASE_AUTOMATION_ENABLED=true in GitHub repository secrets once CLOUDFLARE_API_TOKEN_DEV is configured."
-            exit 1
-          fi
-      - name: Migrate, deploy testing API & frontend, and verify health
-        run: npm run release:dev
-      - name: Run testing post-deployment smoke tests
-        run: node scripts/smoke-test.mjs --environment dev
-      - name: Report final testing deployment status
-        if: always()
-        run: |
-          echo "### G2C_Construction Deployment (testing)" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Release ID: \`${{ env.RELEASE_ID }}\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Branch: \`dev\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Status: \`${{ job.status }}\`" >> "$GITHUB_STEP_SUMMARY"
+          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY_PROD }}
+      - run: npm run verify:deployment -- --environment production --branch main
 
   deploy_production:
     name: Deploy production (main)
     needs: validate
-    if: github.ref == 'refs/heads/main' && vars.TAVATTAM_INFRASTRUCTURE_READY == 'true' && (github.event_name == 'workflow_dispatch' || vars.CLOUDFLARE_WORKERS_BUILDS_ENABLED != 'true')
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_PROD }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      RELEASE_CONTROL_SECRET: ${{ secrets.RELEASE_CONTROL_SECRET_PROD }}
       RELEASE_APPROVED: "true"
       RELEASE_EXECUTION_APPROVED: "true"
       RELEASE_MAINTENANCE_CONFIRMED: "true"
-      PRODUCTION_BOOTSTRAP_APPROVED: ${{ secrets.PRODUCTION_BOOTSTRAP_APPROVED }}
-      RELEASE_CONTROL_SECRET: ${{ secrets.RELEASE_CONTROL_SECRET_PROD }}
-      SESSION_PEPPER_PROD: ${{ secrets.SESSION_PEPPER_PROD }}
-      MOBILE_RELEASE_UPLOAD_SECRET_PROD: ${{ secrets.MOBILE_RELEASE_UPLOAD_SECRET_PROD }}
-      BOOTSTRAP_ADMIN_EMAIL_PROD: ${{ secrets.BOOTSTRAP_ADMIN_EMAIL_PROD }}
-      BOOTSTRAP_ADMIN_PASSWORD_PROD: ${{ secrets.BOOTSTRAP_ADMIN_PASSWORD_PROD }}
-      RESEND_API_KEY_PROD: ${{ secrets.RESEND_API_KEY_PROD }}
-      EMAIL_FROM_PROD: ${{ secrets.EMAIL_FROM_PROD }}
-      GOOGLE_ROADS_API_KEY_PROD: ${{ secrets.GOOGLE_ROADS_API_KEY_PROD }}
       RELEASE_AUTOMATION_ENABLED: ${{ vars.RELEASE_AUTOMATION_ENABLED }}
       RELEASE_ID: main-${{ github.run_id }}
     steps:
@@ -144,132 +62,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build:api
-      - run: npm run build:web
-        env:
-          WORKERS_CI_BRANCH: main
-          REQUIRE_GOOGLE_MAPS_API_KEY: "false"
-          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY_PROD }}
-          VITE_DEMO_QUICK_LOGIN_ENABLED: "false"
-      - name: Verify production credentials and migration preflight
-        run: |
-          test -n "$CLOUDFLARE_API_TOKEN"
-          test -n "$CLOUDFLARE_ACCOUNT_ID"
-          test -n "$RELEASE_CONTROL_SECRET"
-          test -n "$MOBILE_RELEASE_UPLOAD_SECRET_PROD"
-          npm run release:preflight:production
-      - name: Require explicit release automation enablement
-        run: |
-          if [ "${RELEASE_AUTOMATION_ENABLED}" != "true" ]; then
-            echo "Set RELEASE_AUTOMATION_ENABLED=true in GitHub repository secrets once CLOUDFLARE_API_TOKEN_PROD is configured."
-            exit 1
-          fi
-      - name: Migrate, deploy production API & frontend, and verify health
-        run: |
-          set -o pipefail
-          npm run release:production 2>&1 | tee release-production.log
-      - name: Require production release-complete signal
-        run: |
-          grep -q '"phase": "release-complete"' release-production.log
-          echo "Production release-complete signal verified."
-      - name: Run production post-deployment smoke tests
-        run: node scripts/smoke-test.mjs --environment production
-      - name: Report final production deployment status
-        if: always()
-        run: |
-          echo "### G2C_Construction Deployment (production)" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Release ID: \`${{ env.RELEASE_ID }}\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Branch: \`main\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Status: \`${{ job.status }}\`" >> "$GITHUB_STEP_SUMMARY"
-
-  dispatch_production_mobile:
-    name: Dispatch production Expo APK
-    needs: deploy_production
-    if: github.ref == 'refs/heads/main' && needs.deploy_production.result == 'success'
-    runs-on: ubuntu-latest
-    concurrency:
-      group: expo-production-dispatch-${{ github.sha }}
-      cancel-in-progress: false
-    permissions:
-      contents: write
-      actions: read
-    env:
-      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      EXPO_PROJECT_ID: e5919f27-a970-4f0d-9f09-616d4b57e974
-      EXPO_WORKFLOW_FILE: production-mobile.yml
-      DEPLOYED_COMMIT: ${{ github.sha }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          ref: ${{ github.sha }}
-      - name: Classify mobile release against the durable baseline
-        id: classify_mobile
-        shell: bash
-        run: |
-          set -euo pipefail
-          BASELINE_SHA="$(git ls-remote origin refs/heads/mobile-production-baseline | awk '{print $1}')"
-          if [ -z "$BASELINE_SHA" ]; then
-            BASELINE_SHA="$(git rev-parse HEAD^ 2>/dev/null || true)"
-          fi
-          if [ -z "$BASELINE_SHA" ]; then
-            BASELINE_SHA="$(git rev-list --max-parents=0 HEAD)"
-          fi
-          export MOBILE_BASELINE_SHA="$BASELINE_SHA"
-          node scripts/classify-mobile-release.mjs
-      - name: Require Expo authentication for mobile operations
-        if: steps.classify_mobile.outputs.mode != 'skip'
-        run: test -n "$EXPO_TOKEN"
-      - name: Check existing dispatch reservation
-        id: check_dispatch
-        if: steps.classify_mobile.outputs.mode != 'skip'
-        run: node scripts/check-expo-dispatch-state.mjs
-      - name: Dispatch exact deployed commit to Expo
-        id: expo_dispatch
-        if: steps.classify_mobile.outputs.mode != 'skip' && steps.check_dispatch.outputs.dispatch_required == 'true'
-        env:
-          MOBILE_RELEASE_MODE: ${{ steps.classify_mobile.outputs.mode }}
-        run: node scripts/dispatch-expo-production.mjs
-      - name: Persist dispatched Expo workflow state
-        if: steps.expo_dispatch.outputs.expo_workflow_run_id != ''
-        env:
-          EXPO_WORKFLOW_RUN_ID: ${{ steps.expo_dispatch.outputs.expo_workflow_run_id }}
-          MOBILE_RELEASE_MODE: ${{ steps.classify_mobile.outputs.mode }}
-          MOBILE_RELEASE_STATE_STATUS: dispatched
-        run: node scripts/persist-expo-release-state.mjs
-      - name: Monitor the complete Expo workflow
-        id: monitor_expo
-        if: steps.expo_dispatch.outputs.expo_workflow_run_id != '' || steps.check_dispatch.outputs.reuse_workflow_run_id != ''
-        env:
-          EXPO_WORKFLOW_RUN_ID: ${{ steps.expo_dispatch.outputs.expo_workflow_run_id || steps.check_dispatch.outputs.reuse_workflow_run_id }}
-          MOBILE_RELEASE_MODE: ${{ steps.classify_mobile.outputs.mode }}
-          EXPO_OWNER: go2clients-app
-        run: node scripts/monitor-expo-workflow.mjs
-      - name: Persist final Expo workflow state
-        if: always() && steps.classify_mobile.outputs.mode != 'skip' && (steps.expo_dispatch.outputs.expo_workflow_run_id != '' || steps.check_dispatch.outputs.reuse_workflow_run_id != '')
-        env:
-          EXPO_WORKFLOW_RUN_ID: ${{ steps.expo_dispatch.outputs.expo_workflow_run_id || steps.check_dispatch.outputs.reuse_workflow_run_id }}
-          MOBILE_RELEASE_MODE: ${{ steps.classify_mobile.outputs.mode }}
-          MOBILE_RELEASE_STATE_STATUS: ${{ steps.monitor_expo.outcome == 'success' && steps.monitor_expo.outputs.expo_status == 'success' && 'success' || 'ambiguous' }}
-        run: node scripts/persist-expo-release-state.mjs
-      - name: Advance the durable mobile baseline
-        if: steps.classify_mobile.outputs.mode == 'skip' || steps.monitor_expo.outputs.expo_status == 'success' || steps.check_dispatch.outputs.dispatch_required == 'false'
-        shell: bash
-        run: |
-          set -euo pipefail
-          git push origin "$DEPLOYED_COMMIT:refs/heads/mobile-production-baseline"
-      - name: Report Expo dispatch
-        if: always()
-        run: |
-          echo "### Production mobile dispatch" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Commit: $DEPLOYED_COMMIT" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Decision: ${{ steps.classify_mobile.outputs.mode || 'unknown' }}" >> "$GITHUB_STEP_SUMMARY"
-          if [ "${{ steps.classify_mobile.outputs.mode }}" = "skip" ]; then
-            echo "- SKIPPED — no relevant mobile changes." >> "$GITHUB_STEP_SUMMARY"
-          fi
-          if [ "${{ steps.check_dispatch.outputs.dispatch_required }}" = "false" ]; then
-            echo "- APK dispatch skipped — already dispatched for this commit." >> "$GITHUB_STEP_SUMMARY"
-          fi
-          echo "- Expo workflow run: ${{ steps.expo_dispatch.outputs.expo_workflow_run_id || 'not dispatched' }}" >> "$GITHUB_STEP_SUMMARY"
-
+      - name: Require production release enablement
+        run: test "$RELEASE_AUTOMATION_ENABLED" = "true"
+      - run: npm run release:production

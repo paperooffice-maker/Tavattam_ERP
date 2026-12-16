@@ -39,6 +39,7 @@
     { "binding": "DOCUMENTS", "bucket_name": "g2c-construction-assets-local" },
     { "binding": "BACKUPS", "bucket_name": "g2c-construction-backups-local" }
   ],
+  // Existing Durable Object retained only for mobile release approval state.
   "durable_objects": { "bindings": [{ "name": "MAINTENANCE_GATE", "class_name": "MaintenanceGate" }] },
   "migrations": [{ "tag": "maintenance-gate-v1", "new_sqlite_classes": ["MaintenanceGate"] }],
   "workflows": [{
@@ -59,7 +60,6 @@
       "vars": {
         "ENVIRONMENT": "development",
         "DEPLOY_ENVIRONMENT": "testing",
-        "RELEASE_GATE_INITIAL_MODE": "OPEN",
         "DEV_EMPLOYEE_ATTENDANCE_OVERRIDE": "true",
         "WEB_ORIGIN": "https://tavattam-erp-dev.paperooffice.workers.dev",
         "SESSION_TTL_HOURS": "12",
@@ -85,8 +85,8 @@
         { "binding": "DOCUMENTS", "bucket_name": "tavattam-erp-assets-dev", "remote": true },
         { "binding": "BACKUPS", "bucket_name": "tavattam-erp-backups-dev", "remote": true }
       ],
-      "durable_objects": { "bindings": [{ "name": "MAINTENANCE_GATE", "class_name": "MaintenanceGate" }] }
-      ,"workflows": [{
+      "durable_objects": { "bindings": [{ "name": "MAINTENANCE_GATE", "class_name": "MaintenanceGate" }] },
+      "workflows": [{
         "name": "tavattam-erp-reset-dev",
         "binding": "ERP_RESET_WORKFLOW",
         "class_name": "ErpResetWorkflow",
@@ -128,9 +128,9 @@
         { "binding": "DOCUMENTS", "bucket_name": "tavattam-erp-assets" },
         { "binding": "BACKUPS", "bucket_name": "tavattam-erp-backups" }
       ],
-      "durable_objects": { "bindings": [{ "name": "MAINTENANCE_GATE", "class_name": "MaintenanceGate" }] }
-      ,"migrations": [{ "tag": "maintenance-gate-v1", "new_sqlite_classes": ["MaintenanceGate"] }]
-      ,"workflows": [{
+      "durable_objects": { "bindings": [{ "name": "MAINTENANCE_GATE", "class_name": "MaintenanceGate" }] },
+      "migrations": [{ "tag": "maintenance-gate-v1", "new_sqlite_classes": ["MaintenanceGate"] }],
+      "workflows": [{
         "name": "tavattam-erp-reset-production",
         "binding": "ERP_RESET_WORKFLOW",
         "class_name": "ErpResetWorkflow",

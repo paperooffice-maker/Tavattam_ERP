@@ -5,7 +5,7 @@ import { prepareSecurityAudit, writeSecurityAudit } from "../lib/security-audit"
 import { advanceBackup, backupRecord, privateBackupStorage, readBackupProgress, startBackup } from "./erp-backup.service";
 import { loadRecoveryManifest } from "./erp-backup-archive.service";
 import { registerBackup, recordOutcome, type BackupAuditContext } from "./erp-backup-catalog.service";
-import { hasPlanChangeSchema } from "./erp-maintenance.service";
+import { hasPlanChangeSchema } from "./system-integrity.service";
 import { readPlanChangeDependencies } from "./plan-change-preview.service";
 import { PLAN_TOKENS, validateActivePlan } from "./plan-validator.service";
 

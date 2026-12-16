@@ -5,7 +5,7 @@ import { verifyPassword } from "../lib/crypto";
 import { ApiError, parseJson } from "../lib/http";
 import { writeSecurityAudit } from "../lib/security-audit";
 import { requireRole } from "../middleware/auth";
-import { hasResetSchema } from "../services/erp-maintenance.service";
+import { hasResetSchema } from "../services/system-integrity.service";
 import { activeReset, advanceReset, latestReset, resetState, startReset } from "../services/erp-reset.service";
 import { failResetScheduling } from "../services/erp-reset.service";
 import type { AppBindings } from "../types";

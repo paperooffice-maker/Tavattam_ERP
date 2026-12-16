@@ -1,47 +1,25 @@
-# Expo mobile release workflows
+# Expo EAS Workflows
 
-Mobile releases run **only** through Expo Workflows (EAS Update + EAS Build).
-There is no GitHub Actions mobile pipeline; Cloudflare Workers Builds remains
-responsible for the web/API deployment.
+Expo's GitHub integration triggers the existing project from `main` (and the
+preview workflow from `dev`). The workflow waits for the matching Cloudflare
+health revision and selects skip, OTA, or native APK from cumulative mobile
+changes. Website/backend-only commits skip mobile work.
 
-| Workflow | Branch | Profile / channel | Cloudflare target |
-| --- | --- | --- | --- |
-| `apps/employee-expo/.eas/workflows/preview-mobile.yml` | `dev` | `preview` | `g2c-construction-dev.go2clients.workers.dev` |
-| `apps/employee-expo/.eas/workflows/production-mobile.yml` | `main` | `production` | `construction.go2clients.com` |
+The production Android package is `com.tavattam.erp.tracking`. Existing EAS
+identity, signing credentials, keystore, version history, release API, and
+Super Admin approval remain in use. Installed apps check and download OTA
+updates in the background and apply them only when attendance, tracking, and
+queued synchronization are idle.
 
-## Trigger and decision policy
+Manual setup:
 
-- Expo GitHub integration must be linked to the `go2clients-app/g2c-construction`
-  Expo project and repository `go2clients-dot/G2C_Construction`.
-- A push triggers a workflow only when the mobile app, shared package, lockfile,
-  package manifest, or the workflows change.
-- Each workflow first waits for the matching Cloudflare Worker to expose the
-  triggering commit (`/api/health` revision; production also checks the
-  frontend `X-Deployment-Revision` header).
-- Expo Fingerprint plus `get-build` selects the path:
-  - matching fingerprint: `eas update` publishes an Android OTA to the channel;
-  - no matching fingerprint: `eas build` produces a signed APK.
-- A native APK is verified (package ID, signing certificate, monotonic
-  versionCode) and staged through the release API. It is not published
-  automatically; approve and publish from Super Admin Settings → Mobile App
-  Releases.
+1. In Expo project `e5919f27-a970-4f0d-9f09-616d4b57e974` under
+   `go2clients-app`, connect GitHub repository `paperooffice-maker/Tavattam_ERP`.
+2. Add `MOBILE_RELEASE_UPLOAD_SECRET` and
+   `EXPECTED_ANDROID_CERT_FINGERPRINT` to Expo `production` and `preview`
+   environments without committing values.
+3. Verify a production run reaches the Cloudflare revision check and then
+   either publishes OTA or stages a validated APK.
 
-## Protected Expo environment variables
-
-Create these in **both** the Expo `preview` and `production` environments with
-the values for that environment. They must not be committed:
-
-- `MOBILE_RELEASE_UPLOAD_SECRET` — upload secret matching the API Worker binding.
-- `EXPECTED_ANDROID_CERT_FINGERPRINT` — SHA-256 fingerprint of the signing
-  certificate, normalized or colon-separated.
-
-The EAS profiles in `eas.json` remain responsible for API URLs, channels,
-package IDs, signing credentials, remote version allocation and `autoIncrement`.
-
-## Manual runs
-
-```sh
-cd apps/employee-expo
-npx eas-cli workflow:run .eas/workflows/preview-mobile.yml
-npx eas-cli workflow:run .eas/workflows/production-mobile.yml
-```
+The durable baseline branch is `mobile-production-baseline`. Advance it only
+after a successful verified release; do not build an APK for every push.

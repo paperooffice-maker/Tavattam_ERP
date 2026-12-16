@@ -2,7 +2,6 @@ import { activityLogRoutes } from "./routes/activity-log";
 import { writeSecurityAudit } from "./lib/security-audit";
 import { auditSuperAdminRequests } from "./middleware/super-admin-audit";
 import { planHistoryRoutes } from "./routes/plan-history";
-import { backupCron, runBackupLifecycle } from "./services/erp-backup-lifecycle.service";
 import { getKolkataTodayIso, isOperationalExpenseCategory, manualExpenseCategoryMessage } from "@tavattam/shared";
 import { processDueLeavePolicyChanges } from "./services/employee-leave-transitions.service";
 import { Hono } from "hono";
@@ -18,9 +17,6 @@ import { isAdministrativeRole } from "./lib/permissions";
 import { adminRoutes } from "./routes/admin";
 import { resetRoutes } from "./routes/erp-reset";
 import { planManagementRoutes } from "./routes/plan-management";
-import { backupRoutes } from "./routes/backups";
-import { inWorkspaceRequest } from "./services/erp-maintenance.service";
-import { controlMaintenance, MaintenanceGate, withMaintenanceLease } from "./services/maintenance-gate.service";
 import { authRoutes } from "./routes/auth";
 import { documentRoutes } from "./routes/documents";
 import { handleClientDashboard, projectRoutes } from "./routes/projects";
@@ -60,20 +56,7 @@ import { ErpResetWorkflow, ensureActiveResetWorkflow } from "./services/erp-rese
 import { z, ZodError } from "zod";
 // Test
 const app = new Hono<AppBindings>();
-export { MaintenanceGate };
 export { ErpResetWorkflow };
-app.post("/api/internal/maintenance", async (context) => {
-  const expected = context.env.RELEASE_CONTROL_SECRET;
-  const supplied = context.req.header("Authorization")?.replace(/^Bearer\s+/i, "");
-  const body = await context.req.json<{ action?: "begin" | "activate" | "open" | "status" | "recover" | "reconcile"; expectedGeneration?: number; minStaleMs?: number; boundaryId?: string; owner?: string }>().catch(() => ({ action: undefined }));
-  if (!body.action || !["begin", "activate", "open", "status", "recover", "reconcile"].includes(body.action)) return context.json({ error: { code: "INVALID_MAINTENANCE_ACTION" } }, 400);
-  // Only the development environment may perform the narrow secretless reopen
-  // recovery; all other actions and all production requests require the
-  // protected release control secret.
-  const localRecovery = context.env.ENVIRONMENT === "development" && !expected && body.action === "open";
-  if (!localRecovery && (!expected || supplied !== expected)) return context.json({ error: { code: "UNAUTHORIZED" } }, 401);
-  return context.json(await controlMaintenance(context.env, body.action, { expectedGeneration: body.expectedGeneration, minStaleMs: body.minStaleMs, boundaryId: body.boundaryId, owner: body.owner }));
-});
 app.use("*", secureHeaders());
 app.use("*", async (context, next) =>
   cors({
@@ -128,7 +111,7 @@ app.get("/api/health", async (context) => {
 });
 app.use("/api/*", async (context, next) => {
   const path = context.req.path;
-  if (path === "/api/health" || path === "/api/internal/maintenance") return next();
+  if (path === "/api/health") return next();
   // Authentication must remain reachable while the workspace is draining or
   // in maintenance so recovery accounts can still establish a session.
   const recoveryLogin = ["/api/auth/me", "/api/auth/login", "/api/auth/super-admin/login"].includes(path);
@@ -138,21 +121,15 @@ app.use("/api/*", async (context, next) => {
   // fail safely; they do not enter the operational request lease below.
   const resetRequest = path === "/api/admin/reset-data" || path.startsWith("/api/admin/reset-data/");
   if (resetRequest) return next();
-  return withMaintenanceLease(context.env, async () => {
-    await next();
-  }, getRequestPerformance(context)).then(() => undefined);
+  return next();
 });
 app.use("/api/*", async (context, next) => {
   const path = context.req.path;
-  const backupRoot = "/api/admin/backups";
-  const recoveryRequest = (context.req.method === "GET" && (path === backupRoot || path === backupRoot + "/" ||
-    new RegExp(`^${backupRoot}/[^/]+$`).test(path))) || path.startsWith(backupRoot + "/restore/");
   const recoveryLogin = ["/api/auth/me", "/api/auth/login", "/api/auth/super-admin/login"].includes(path);
   const resetRequest = path === "/api/admin/reset-data" || path.startsWith("/api/admin/reset-data/");
   const planManagementRequest = path === "/api/admin/plan-management" || path.startsWith("/api/admin/plan-management/");
-  if (resetRequest || recoveryRequest || planManagementRequest) context.set("observePlanChanges", false);
-  if (recoveryRequest || recoveryLogin || resetRequest || planManagementRequest) return next();
-  return inWorkspaceRequest(context.env.DB, next, undefined, getRequestPerformance(context));
+  if (resetRequest || planManagementRequest) context.set("observePlanChanges", false);
+  return next();
 });
 app.use("/api/*", auditSuperAdminRequests);
 app.route("/api/mobile", mobileVersionRoutes);
@@ -493,7 +470,6 @@ app.use("/api/*", async (context, next) => measurePerformancePhase(context.get("
 app.route("/api/money-management", moneyManagementRoutes);
 app.route("/api/gallery", galleryReceiptRoutes);
 app.route("/api/employee-money-management", employeeMoneyManagementRoutes);
-app.route("/api/admin/backups", backupRoutes);
 app.route("/api/admin/plan-management", planManagementRoutes);
 app.route("/api/plan-history", planHistoryRoutes);
 app.route("/api/admin/reset-data", resetRoutes);
@@ -683,19 +659,12 @@ app.onError((error, context) => {
 
 export default Object.assign(app, {
   scheduled(_event: ScheduledController, env: AppBindings["Bindings"], context: ExecutionContext) {
-    const runScheduled = (work: () => Promise<void>) => withMaintenanceLease(env, work).catch(error => {
-      if (!(error instanceof ApiError && ["WORKSPACE_MAINTENANCE", "WORKSPACE_DRAINING"].includes(error.code))) throw error;
-    });
     // Reset recovery is independent of the ordinary workspace lease and must
     // run on the five-minute cron as well as the hourly maintenance cron.
     context.waitUntil(ensureActiveResetWorkflow(env).catch(error => {
       console.error("Could not ensure server-side reset orchestration", error);
     }));
-    if (_event.cron === backupCron) {
-      context.waitUntil(runScheduled(() => runBackupLifecycle(env, new Date(_event.scheduledTime))));
-      return;
-    }
-    context.waitUntil(runScheduled(() => inWorkspaceRequest(env.DB, async () => {
+    context.waitUntil((async () => {
       try {
         const plan = await getEffectivePlan(env);
         if (plan.valid && plan.features.includes("employee_attendance_automation")) {
@@ -714,6 +683,6 @@ export default Object.assign(app, {
       } finally {
         await cleanupEmployeeTracking(env.DB);
       }
-    })));
+    })());
   },
 });

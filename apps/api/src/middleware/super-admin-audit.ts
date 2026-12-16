@@ -63,7 +63,7 @@ export const auditSuperAdminRequests = createMiddleware<AppBindings>(async (cont
   if (!mutation && !sensitiveRead) return;
   if (mutation && progressRoute.test(path)) return;
   if (!failure && (/^\/api\/admin\/backups\/[^/]+\/delete$/.test(path) ||
-      ["/api/admin/reset-data","/api/admin/backups/restore/start","/api/admin/plan-management/activate"].includes(path.replace(/\/$/,"")) ||
+      ["/api/admin/reset-data","/api/admin/plan-management/activate"].includes(path.replace(/\/$/,"")) ||
       /^\/api\/admin\/(?:backups\/restore|plan-management)\/[^/]+\/cancel$/.test(path) ||
       route === "/api/admin/projects/:projectId/clients/:clientId/permissions" ||
       route.endsWith("/permissions/impact"))) return;

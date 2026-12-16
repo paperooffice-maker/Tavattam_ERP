@@ -5,13 +5,12 @@ import type { Env } from "../types";
 import type { BackupAuditContext } from "./erp-backup-catalog.service";
 import type { BackupSchemaObject } from "./erp-backup.service";
 import { isOperationalDocument } from "./erp-document-storage";
-import { hasResetSchema } from "./erp-maintenance.service";
+import { hasResetSchema } from "./system-integrity.service";
 import { getUnclassifiedSchemaTables, RESET_DEFAULT_TABLES, VERIFIED_OPERATIONAL_TABLES } from "./erp-reset-registry";
 
 export type Job = { id: string; actor_id: string; phase: ErpResetPhase; checkpoint: string };
 export type ResetWorkflowState = ErpResetRecord;
-type Checkpoint = { after?: string; reason?: string; drainStartedAt?: number };
-const resetDrainTimeoutMs = 5 * 60_000;
+type Checkpoint = { after?: string; backupAfter?: string; reason?: string; drainStartedAt?: number; planToken?: string | null };
 const activePhase = "phase NOT IN ('COMPLETE','FAILED')";
 const quote = (name: string) => '"' + name.replaceAll('"', '""') + '"';
 const selectJob = "SELECT id,actor_id,phase,checkpoint FROM erp_reset_jobs";
@@ -89,11 +88,13 @@ export async function startReset(context: BackupAuditContext, actorId: string, r
   if (await db.prepare("SELECT 1 FROM erp_owner_unclassified_admins LIMIT 1").first()) {
     throw new ApiError(409, "UNCLASSIFIED_ADMIN_ACCOUNTS", "Review standalone Admin accounts before resetting. Their intended role could not be determined.");
   }
-  const job: Job = { id: crypto.randomUUID(), actor_id: actorId, phase: "DRAINING", checkpoint: JSON.stringify({ drainStartedAt: Date.now() }) };
+  const drainStartedAt = Date.now();
+  const job: Job = { id: crypto.randomUUID(), actor_id: actorId, phase: "DRAINING", checkpoint: JSON.stringify({ drainStartedAt }) };
   try {
     await db.batch([
-      db.prepare("INSERT INTO erp_reset_jobs(id,actor_id,request_id,phase) VALUES (?,?,?,?)")
-        .bind(job.id, actorId, requestId, job.phase),
+      db.prepare(`INSERT INTO erp_reset_jobs(id,actor_id,request_id,phase,checkpoint)
+        VALUES (?,?,?,?,json_object('drainStartedAt',?,'planToken',(SELECT plan_token FROM "Plan" LIMIT 1)))`)
+        .bind(job.id, actorId, requestId, job.phase, drainStartedAt),
       await audit(context, job, "STARTED"),
     ]);
   } catch (error) {
@@ -120,6 +121,7 @@ function guardResetLease(db: D1Database, job: Job, lease: string) {
 
 async function resetDatabase(context: BackupAuditContext, job: Job, lease: string) {
   const { DB: db } = context.env;
+  const checkpoint = JSON.parse(job.checkpoint) as Checkpoint;
   const { tables, triggers } = await schema(db);
   const clear = tables.filter(table => VERIFIED_OPERATIONAL_TABLES.has(table) || RESET_DEFAULT_TABLES.has(table));
   const changedTables = new Set([...clear, "users", "security_audit_logs", "activity_logs", "user_module_permissions", "sessions"]);
@@ -140,18 +142,24 @@ async function resetDatabase(context: BackupAuditContext, job: Job, lease: strin
       ELSE json_object('preResetContext',context_json) END,
       '$.preResetActorId', actor_id), actor_id=NULL
       WHERE actor_id IS NOT NULL AND actor_id <> ?`).bind(job.actor_id),
-    db.prepare("DELETE FROM sessions WHERE user_id <> ? OR user_id IS NULL").bind(job.actor_id),
-    db.prepare("DELETE FROM user_module_permissions WHERE user_id <> ? OR user_id IS NULL").bind(job.actor_id),
+    db.prepare("DELETE FROM sessions"),
+    db.prepare("DELETE FROM user_module_permissions"),
     db.prepare(`UPDATE users SET department=NULL,department_id=NULL,avatar_url=NULL,avatar_r2_key=NULL,address=NULL,
       emergency_contact_number=NULL,bank_account_holder_name=NULL,bank_account_number=NULL,bank_name=NULL,
       bank_ifsc_code=NULL,bank_branch_name=NULL WHERE id=?`).bind(job.actor_id),
-    ...clear.map(table => db.prepare(`DELETE FROM ${quote(table)}${table === "system_settings" ? " WHERE key<>'company_branding'" : ""}`)),
+    ...clear.map(table => db.prepare(`DELETE FROM ${quote(table)}`)),
+    // Backup catalog and recovery metadata are application data. They are
+    // cleared by the explicit reset operation; the R2 backup bucket itself is
+    // never detached or deleted by deployment.
+    ...["system_backups", "erp_backup_source_revision", "erp_backup_lifecycle_settings", "erp_backup_lifecycle_slots", "erp_backup_lifecycle_deletions", "erp_backup_lifecycle_leases", "erp_restore_jobs", "erp_restore_requests", "erp_restore_rows", "erp_restore_guard"].map(table => db.prepare(`DELETE FROM ${quote(table)}`)),
+    db.prepare("DELETE FROM system_settings"),
+    db.prepare("DELETE FROM security_audit_logs WHERE target_type <> 'ERP_RESET' OR target_id <> ?").bind(job.id),
     db.prepare("DELETE FROM users WHERE id <> ?").bind(job.actor_id),
     ...guards.map(trigger => db.prepare(trigger.sql)),
     db.prepare("UPDATE erp_backup_source_revision SET revision=revision+1 WHERE id=1"),
     db.prepare("INSERT INTO erp_restore_guard(id) SELECT 0 WHERE EXISTS (SELECT 1 FROM pragma_foreign_key_check)"),
     db.prepare("DELETE FROM erp_restore_guard WHERE id=1"),
-    transition(db, job, lease, "FILES", {}),
+    transition(db, job, lease, "FILES", { planToken: checkpoint.planToken }),
   ]);
 }
 
@@ -169,14 +177,23 @@ async function clearFiles(env: Env, job: Job, lease: string, state: Checkpoint) 
     throw new ApiError(503, "RESET_FILE_NOT_REMOVED", "An operational file could not be removed. Check storage permissions and resume.");
   }
   if (page.truncated) {
-    await transition(env.DB, job, lease, job.phase, { after: page.objects.at(-1)!.key }).run();
+    await transition(env.DB, job, lease, job.phase, { ...state, after: page.objects.at(-1)!.key }).run();
+  } else if (!branding && env.BACKUPS) {
+    const backupPage = await env.BACKUPS.list({ limit: 100, startAfter: state.backupAfter });
+    const backupKeys = backupPage.objects.map(object => object.key);
+    if (backupKeys.length) await env.BACKUPS.delete(backupKeys);
+    if (backupPage.truncated) {
+      await transition(env.DB, job, lease, job.phase, { ...state, backupAfter: backupPage.objects.at(-1)!.key }).run();
+    } else {
+      await transition(env.DB, job, lease, "BRANDING", { planToken: state.planToken }).run();
+    }
   } else if (!branding) {
-    await transition(env.DB, job, lease, "BRANDING", {}).run();
+    await transition(env.DB, job, lease, "BRANDING", { planToken: state.planToken }).run();
   } else {
     await env.DB.batch([
       guardResetLease(env.DB, job, lease),
       env.DB.prepare("DELETE FROM system_settings WHERE key='company_branding'"),
-      transition(env.DB, job, lease, "DEFAULTS", {}),
+      transition(env.DB, job, lease, "DEFAULTS", { planToken: state.planToken }),
       env.DB.prepare("DELETE FROM erp_restore_guard WHERE id=1"),
     ]);
   }
@@ -189,20 +206,24 @@ async function verifyReset(context: BackupAuditContext, job: Job, lease: string,
     throw new ApiError(409, "RESET_FILES_REMAIN", "Operational files are still present. Check the DOCUMENTS binding and resolve unexpected files before resuming.");
   }
   if (page.truncated) {
-    await transition(db, job, lease, "VERIFY", { after: page.objects.at(-1)!.key }).run();
+    await transition(db, job, lease, "VERIFY", { ...state, after: page.objects.at(-1)!.key }).run();
     return;
   }
   const { tables } = await schema(db);
+  const emptyTables = tables.filter(table => VERIFIED_OPERATIONAL_TABLES.has(table) || RESET_DEFAULT_TABLES.has(table));
+  const checkNames = [...emptyTables, "super-admin", "foreign-keys", "quick-check", "Plan"];
   const results = await db.batch<{ ok: number }>([
-    ...tables.filter(table => VERIFIED_OPERATIONAL_TABLES.has(table) || RESET_DEFAULT_TABLES.has(table)).map(table =>
+    ...emptyTables.map(table =>
       db.prepare(`SELECT NOT EXISTS(SELECT 1 FROM ${quote(table)} LIMIT 1) AS ok`)),
     db.prepare(`SELECT EXISTS (SELECT 1 FROM users WHERE role='SUPER_ADMIN' AND id=? AND is_active=1)
       AND NOT EXISTS (SELECT 1 FROM users WHERE id<>?) AS ok`).bind(job.actor_id, job.actor_id),
     db.prepare("SELECT NOT EXISTS (SELECT 1 FROM pragma_foreign_key_check) AS ok"),
     db.prepare("SELECT COUNT(*)=1 AND MIN(quick_check)='ok' AS ok FROM pragma_quick_check"),
+    db.prepare('SELECT CASE WHEN (SELECT plan_token FROM "Plan" LIMIT 1)=? THEN 1 ELSE 0 END AS ok').bind(state.planToken ?? null),
   ]);
   if (results.some(result => result.results[0]?.ok !== 1)) {
-    throw new ApiError(409, "RESET_VERIFICATION_FAILED", "The reset integrity or default checks did not pass. The workspace remains in maintenance mode.");
+    const failedChecks = results.map((result, index) => result.results[0]?.ok === 1 ? null : checkNames[index]).filter((name): name is string => name !== null);
+    throw new ApiError(409, "RESET_VERIFICATION_FAILED", `Reset verification failed for: ${failedChecks.join(", ")}.`);
   }
   await db.batch([
     guardResetLease(db, job, lease),
@@ -228,24 +249,11 @@ export async function advanceReset(context: BackupAuditContext, id: string, acto
   delete state.reason;
   try {
     if (job.phase === "DRAINING") {
-      await env.DB.prepare("DELETE FROM erp_restore_requests WHERE expires_at<=?").bind(now).run();
-      const drainStartedAt = state.drainStartedAt ?? now;
-      const activeRequest = await env.DB.prepare("SELECT 1 FROM erp_restore_requests LIMIT 1").first();
-      if (!activeRequest) {
-        await transition(env.DB, job, lease, "DATABASE", {}).run();
-      } else if (now - drainStartedAt >= resetDrainTimeoutMs) {
-        const details = await env.DB.prepare("SELECT COUNT(*) AS count, MIN(expires_at) AS earliest FROM erp_restore_requests WHERE expires_at IS NULL OR expires_at>?")
-          .bind(now).first<{ count: number; earliest: number | null }>();
-        const count = Number(details?.count ?? 0);
-        const expiry = details?.earliest ? ` The earliest lease expires at ${new Date(details.earliest).toISOString()}.` : "";
-        const reason = `Timed out waiting for ${count} active workspace request lease${count === 1 ? "" : "s"} to finish.${expiry} No reset data was changed; wait for lease expiry and resume the reset.`;
-        await env.DB.batch([
-          transition(env.DB, job, lease, "FAILED", { ...state, reason }),
-          await audit(context, job, "FAILED", "RESET_DRAIN_TIMEOUT"),
-        ]);
-      } else {
-        await transition(env.DB, job, lease, "DRAINING", { ...state, drainStartedAt }).run();
-      }
+      // The unique active-reset index is the short reset-specific concurrency
+      // safeguard. Do not wait on ordinary request leases or enter global
+      // maintenance mode; in-flight writes either commit before this step or
+      // fail their normal transaction and can be retried after completion.
+      await transition(env.DB, job, lease, "DATABASE", { planToken: state.planToken }).run();
     } else if (job.phase === "DATABASE") {
       await resetDatabase(context, job, lease);
     } else if (job.phase === "FILES" || job.phase === "BRANDING") {
@@ -253,7 +261,7 @@ export async function advanceReset(context: BackupAuditContext, id: string, acto
     } else if (job.phase === "DEFAULTS") {
       await env.DB.batch([
         guardResetLease(env.DB, job, lease),
-        transition(env.DB, job, lease, "VERIFY", {}),
+        transition(env.DB, job, lease, "VERIFY", { planToken: state.planToken }),
         env.DB.prepare("DELETE FROM erp_restore_guard WHERE id=1"),
       ]);
     } else if (job.phase === "VERIFY") {

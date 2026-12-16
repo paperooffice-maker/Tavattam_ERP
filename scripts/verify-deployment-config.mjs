@@ -106,8 +106,8 @@ if (localDb?.remote === true || localDocs?.remote === true || localBackups?.remo
   fail("local development Wrangler bindings must not set remote: true");
 }
 
-// Mobile releases run through the release-gated Expo workflow; never direct
-// push-triggered Expo automation or a competing GitHub mobile workflow.
+// Mobile releases run through Expo Workflows; GitHub Actions must not own the
+// mobile dispatch path.
 if (existsSync(resolve(".github/workflows/mobile-ci-cd.yml"))) {
   fail("mobile releases must run through Expo Workflows; remove .github/workflows/mobile-ci-cd.yml");
 }
@@ -117,15 +117,14 @@ for (const [file, apiUrl] of [
 ]) {
   const easWorkflow = readFileSync(resolve("apps/employee-expo/.eas/workflows", file), "utf8");
   if (!easWorkflow.includes(apiUrl)) fail(`${file} must target ${apiUrl}`);
-  if (/^\s*push:/m.test(easWorkflow)) fail(`${file} must not have an automatic push trigger`);
-  if (!/workflow_dispatch:/.test(easWorkflow)) fail(`${file} must support explicit workflow dispatch`);
+  if (!/^\s*push:/m.test(easWorkflow)) fail(`${file} must have an automatic push trigger`);
   if (!/type: build/.test(easWorkflow)) {
     fail(`${file} must perform an EAS build`);
   }
 }
 const productionMobile = readFileSync(resolve("apps/employee-expo/.eas/workflows/production-mobile.yml"), "utf8");
-if (!/release_mode:/.test(productionMobile) || !/inputs\.release_mode/.test(productionMobile)) {
-  fail("production-mobile.yml must declare and honor the release_mode decision");
+if (!/needs\.classify\.outputs\.mode/.test(productionMobile)) {
+  fail("production-mobile.yml must declare and honor the mobile classification decision");
 }
 if (!/type: update/.test(productionMobile) || !/type: build/.test(productionMobile) || !/stage_native_apk/.test(productionMobile)) {
   fail("production-mobile.yml must support both compatible OTA updates and native APK staging");

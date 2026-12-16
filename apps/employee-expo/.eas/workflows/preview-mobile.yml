@@ -1,8 +1,14 @@
 name: Preview mobile release
 
-# Preview automation is retained for future activation, but remains manually
-# dispatchable until the testing Android identity and credentials are verified.
 on:
+  push:
+    branches: [dev]
+    paths:
+      - "apps/employee-expo/**"
+      - "packages/shared/**"
+      - "package.json"
+      - "package-lock.json"
+      - "apps/employee-expo/.eas/workflows/**"
   workflow_dispatch:
     inputs:
       git_ref:

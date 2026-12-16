@@ -2485,14 +2485,15 @@ describe("Phase 12: Authentication & Authorization Verification", () => {
     for (const role of ["ADMIN", "SUPER_ADMIN"]) {
       expect((await request(admin, "/admin/users", "POST", { fullName: "Elevated", email: "elevated@example.test", role, password })).status).toBe(403);
     }
-    for (const path of ["/admin/backups", "/admin/backups/restore/active", "/admin/backups/placeholder/download", "/admin/reset-data/active"]) {
-      expect((await request(admin, path)).status, path).toBe(403);
+    for (const path of ["/admin/backups", "/admin/backups/restore/active", "/admin/backups/placeholder/download"]) {
+      expect((await request(admin, path)).status, path).toBe(404);
     }
-    expect((await request(admin, "/admin/backups/restore/start", "POST", {})).status).toBe(403);
+    expect((await request(admin, "/admin/backups/restore/start", "POST", {})).status).toBe(404);
+    expect((await request(admin, "/admin/reset-data/active")).status).toBe(403);
     expect((await request(admin, "/admin/reset-data", "POST", {})).status).toBe(403);
     expect((await request(admin, "/admin/sidebar-order", "PUT", {})).status).toBe(403);
     expect((await request(owner, "/admin/reset-data/active")).status).toBe(200);
-    expect((await request(owner, "/admin/backups")).status).toBe(200);
+    expect((await request(owner, "/admin/backups")).status).toBe(404);
     expect((await request(owner, "/admin/users?scope=admins")).status).toBe(200);
     expect((await request(owner, "/admin/users/owner/login-history")).status).toBe(200);
     expect((await request(owner, "/admin/users", "POST", { fullName: "New Admin", email: "new-admin@example.test", role: "ADMIN", password, salaryPaise: 1200000 })).status).toBe(201);

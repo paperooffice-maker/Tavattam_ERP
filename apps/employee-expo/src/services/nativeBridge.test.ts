@@ -17,7 +17,7 @@ vi.mock("expo-constants", () => ({
       android: { versionCode: 1 },
       version: "1.0.0",
       extra: {
-        apiUrl: "https://tavattam-erp-api-dev.paperooffice.workers.dev/api",
+        apiUrl: "https://tavattam-api-dev.paperooffice.workers.dev/api",
         webUrl: "https://tavattam-erp-dev.paperooffice.workers.dev",
       },
     },

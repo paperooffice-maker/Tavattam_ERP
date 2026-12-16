@@ -107,8 +107,8 @@ if (existsSync(resolve(".github/workflows/mobile-ci-cd.yml"))) {
   fail("mobile releases must run through Expo Workflows; remove .github/workflows/mobile-ci-cd.yml");
 }
 for (const [file, apiUrl] of [
-  ["production-mobile.yml", "https://tavattam-erp-api.paperooffice.workers.dev"],
-  ["preview-mobile.yml", "https://tavattam-erp-api-dev.paperooffice.workers.dev"],
+  ["production-mobile.yml", "https://tavattam-api.paperooffice.workers.dev"],
+  ["preview-mobile.yml", "https://tavattam-api-dev.paperooffice.workers.dev"],
 ]) {
   const easWorkflow = readFileSync(resolve("apps/employee-expo/.eas/workflows", file), "utf8");
   if (!easWorkflow.includes(apiUrl)) fail(`${file} must target ${apiUrl}`);

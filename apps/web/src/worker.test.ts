@@ -240,17 +240,17 @@ describe("Environment Isolation & Binding Verification", () => {
           webConfig.assets.run_worker_first.includes("/api/*"))
     ).toBe(true);
 
-    // Verify Testing environment (dev) calls only tavattam-erp-api-dev
+    // Verify Testing environment (dev) calls only tavattam-api-dev
     const devService = webConfig.env.dev.services.find((s: any) => s.binding === "API");
     expect(webConfig.env.dev.name).toBe("tavattam-erp-dev");
     expect(devService).toBeDefined();
-    expect(devService.service).toBe("tavattam-erp-api-dev");
+    expect(devService.service).toBe("tavattam-api-dev");
 
-    // Verify Production environment calls only tavattam-erp-api
+    // Verify Production environment calls only tavattam-api
     const prodService = webConfig.env.production.services.find((s: any) => s.binding === "API");
     expect(webConfig.env.production.name).toBe("tavattam-erp");
     expect(prodService).toBeDefined();
-    expect(prodService.service).toBe("tavattam-erp-api");
+    expect(prodService.service).toBe("tavattam-api");
 
     // Verify NO D1 database or R2 bucket bindings on the frontend worker
     expect(webConfig.d1_databases).toBeUndefined();
@@ -267,7 +267,7 @@ describe("Environment Isolation & Binding Verification", () => {
 
     // Dev API Worker uses dev D1 and dev R2
     const devD1 = apiConfig.env.dev.d1_databases.find((d: any) => d.binding === "DB");
-    expect(apiConfig.env.dev.name).toBe("tavattam-erp-api-dev");
+    expect(apiConfig.env.dev.name).toBe("tavattam-api-dev");
     expect(apiConfig.env.dev.vars.WEB_ORIGIN).toBe("https://tavattam-erp-dev.paperooffice.workers.dev");
     expect(devD1.database_name).toBe("tavattam-erp-db-dev");
     expect(devD1.database_id).toBe("32bd804e-2e62-42ea-ab28-6cbe4d701fea");
@@ -276,7 +276,7 @@ describe("Environment Isolation & Binding Verification", () => {
 
     // Production API Worker uses live D1 and live R2
     const prodD1 = apiConfig.env.production.d1_databases.find((d: any) => d.binding === "DB");
-    expect(apiConfig.env.production.name).toBe("tavattam-erp-api");
+    expect(apiConfig.env.production.name).toBe("tavattam-api");
     expect(apiConfig.env.production.vars.WEB_ORIGIN).toBe("https://tavattam-erp.paperooffice.workers.dev");
     expect(prodD1.database_name).toBe("tavattam-erp-db");
     expect(prodD1.database_id).toBe("7a181799-1495-4061-9b05-68be2a5a9b79");

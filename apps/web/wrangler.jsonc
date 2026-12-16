@@ -30,7 +30,7 @@
       "services": [
         {
           "binding": "API",
-          "service": "tavattam-erp-api-dev"
+          "service": "tavattam-api-dev"
         }
       ]
     },
@@ -43,7 +43,7 @@
       "services": [
         {
           "binding": "API",
-          "service": "tavattam-erp-api"
+          "service": "tavattam-api"
         }
       ]
     }

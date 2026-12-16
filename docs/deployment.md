@@ -3,8 +3,8 @@
 Cloudflare Workers Builds is the only automatic deployment system. Connect the
 existing Workers to `paperooffice-maker/Tavattam_ERP`:
 
-- `dev` deploys `tavattam-erp-api-dev`, then `tavattam-erp-dev`.
-- `main` deploys `tavattam-erp-api`, then `tavattam-erp`.
+- `dev` deploys `tavattam-api-dev`, then `tavattam-erp-dev`.
+- `main` deploys `tavattam-api`, then `tavattam-erp`.
 - `apps/api/wrangler.jsonc` remains the source of truth for the existing D1,
   R2, service, image, workflow, domain, and release-approval bindings.
 - `erp.tavattam.com` remains on the production frontend route.

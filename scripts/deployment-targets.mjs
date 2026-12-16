@@ -10,9 +10,9 @@ export const targets = Object.freeze({
   dev: Object.freeze({
     label: "testing",
     branch: "dev",
-    apiWorker: "tavattam-erp-api-dev",
+    apiWorker: "tavattam-api-dev",
     webWorker: "tavattam-erp-dev",
-    apiUrl: `https://tavattam-erp-api-dev.${ACCOUNT_SUBDOMAIN}.workers.dev`,
+    apiUrl: `https://tavattam-api-dev.${ACCOUNT_SUBDOMAIN}.workers.dev`,
     webUrl: `https://tavattam-erp-dev.${ACCOUNT_SUBDOMAIN}.workers.dev`,
     databaseName: "tavattam-erp-db-dev",
     databaseId: "32bd804e-2e62-42ea-ab28-6cbe4d701fea",
@@ -23,9 +23,9 @@ export const targets = Object.freeze({
   production: Object.freeze({
     label: "production",
     branch: "main",
-    apiWorker: "tavattam-erp-api",
+    apiWorker: "tavattam-api",
     webWorker: "tavattam-erp",
-    apiUrl: `https://tavattam-erp-api.${ACCOUNT_SUBDOMAIN}.workers.dev`,
+    apiUrl: `https://tavattam-api.${ACCOUNT_SUBDOMAIN}.workers.dev`,
     webUrl: `https://tavattam-erp.${ACCOUNT_SUBDOMAIN}.workers.dev`,
     databaseName: "tavattam-erp-db",
     databaseId: "7a181799-1495-4061-9b05-68be2a5a9b79",

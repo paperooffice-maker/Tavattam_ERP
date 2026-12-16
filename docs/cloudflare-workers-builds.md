@@ -7,8 +7,8 @@ Configure connected builds independently for the existing resources:
 
 | Worker Build project | Branch | Build command | Deploy command |
 | --- | --- | --- | --- |
-| `tavattam-erp-api-dev` | `dev` | `npm ci && npm run build:api` | `npm run release:dev` |
-| `tavattam-erp-api` | `main` | `npm ci && npm run build:api` | `npm run release:production` |
+| `tavattam-api-dev` | `dev` | `npm ci && npm run build:api` | `npm run release:dev` |
+| `tavattam-api` | `main` | `npm ci && npm run build:api` | `npm run release:production` |
 
 The API Worker Build is the single branch-triggered build. Its release command
 applies pending D1 migrations, deploys the API, verifies `/api/health`, then

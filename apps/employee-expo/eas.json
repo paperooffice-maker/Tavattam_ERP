@@ -13,7 +13,7 @@
       },
       "env": {
         "APP_ENV": "development",
-        "EXPO_PUBLIC_API_URL": "https://tavattam-erp-api-dev.paperooffice.workers.dev/api",
+        "EXPO_PUBLIC_API_URL": "https://tavattam-api-dev.paperooffice.workers.dev/api",
         "EXPO_PUBLIC_WEB_URL": "https://tavattam-erp-dev.paperooffice.workers.dev"
       }
     },
@@ -26,7 +26,7 @@
       },
       "env": {
         "APP_ENV": "preview",
-        "EXPO_PUBLIC_API_URL": "https://tavattam-erp-api-dev.paperooffice.workers.dev/api",
+        "EXPO_PUBLIC_API_URL": "https://tavattam-api-dev.paperooffice.workers.dev/api",
         "EXPO_PUBLIC_WEB_URL": "https://tavattam-erp-dev.paperooffice.workers.dev"
       }
     },
@@ -38,7 +38,7 @@
       },
       "env": {
         "APP_ENV": "production",
-        "EXPO_PUBLIC_API_URL": "https://tavattam-erp-api.paperooffice.workers.dev/api",
+        "EXPO_PUBLIC_API_URL": "https://tavattam-api.paperooffice.workers.dev/api",
         "EXPO_PUBLIC_WEB_URL": "https://tavattam-erp.paperooffice.workers.dev"
       }
     },
@@ -49,7 +49,7 @@
       },
       "env": {
         "APP_ENV": "production",
-        "EXPO_PUBLIC_API_URL": "https://tavattam-erp-api.paperooffice.workers.dev/api",
+        "EXPO_PUBLIC_API_URL": "https://tavattam-api.paperooffice.workers.dev/api",
         "EXPO_PUBLIC_WEB_URL": "https://tavattam-erp.paperooffice.workers.dev"
       }
     }

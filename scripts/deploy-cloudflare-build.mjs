@@ -6,7 +6,7 @@ const targets = {
   "api:dev": {
     branch: "dev",
     config: "apps/api/wrangler.jsonc",
-    worker: "tavattam-erp-api-dev",
+    worker: "tavattam-api-dev",
   },
   "web:dev": {
     branch: "dev",
@@ -16,7 +16,7 @@ const targets = {
   "api:production": {
     branch: "main",
     config: "apps/api/wrangler.jsonc",
-    worker: "tavattam-erp-api",
+    worker: "tavattam-api",
   },
   "web:production": {
     branch: "main",

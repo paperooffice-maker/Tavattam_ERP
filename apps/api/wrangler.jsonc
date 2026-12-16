@@ -50,7 +50,7 @@
   "env": {
     // Testing environment: deployed only from the dev branch.
     "dev": {
-      "name": "tavattam-erp-api-dev",
+      "name": "tavattam-api-dev",
       "workers_dev": true,
       "preview_urls": false,
       "observability": { "enabled": true, "head_sampling_rate": 1 },
@@ -91,7 +91,7 @@
     },
     // Production environment: deployed only from the main branch.
     "production": {
-      "name": "tavattam-erp-api",
+      "name": "tavattam-api",
       "workers_dev": true,
       "preview_urls": false,
       "observability": { "enabled": true, "head_sampling_rate": 1 },

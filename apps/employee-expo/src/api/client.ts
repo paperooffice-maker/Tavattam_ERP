@@ -2,11 +2,11 @@ import Constants from "expo-constants";
 import * as Updates from "expo-updates";
 import { clearAuthSession, getAuthSession, saveAuthSession } from "../storage/secureStore";
 
-export const DEV_API_URL = "https://g2c-construction-dev.go2clients.workers.dev/api";
-export const PROD_API_URL = "https://construction.go2clients.com/api";
+export const DEV_API_URL = "https://tavattam-erp-api-dev.paperooffice.workers.dev/api";
+export const PROD_API_URL = "https://tavattam-erp-api.paperooffice.workers.dev/api";
 
-export const DEV_WEB_URL = "https://g2c-construction-dev.go2clients.workers.dev";
-export const PROD_WEB_URL = "https://construction.go2clients.com";
+export const DEV_WEB_URL = "https://tavattam-erp-dev.paperooffice.workers.dev";
+export const PROD_WEB_URL = "https://tavattam-erp.paperooffice.workers.dev";
 
 export function getBaseWebUrl(): string {
   // 1. Explicit environment variable set at build/bundle time

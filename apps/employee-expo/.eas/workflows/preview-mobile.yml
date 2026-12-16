@@ -1,17 +1,14 @@
 name: Preview mobile release
 
-# Expo Workflows is the only mobile pipeline. A push to dev publishes a
-# preview OTA when the runtime fingerprint matches an existing preview build,
-# otherwise it builds and stages a new preview APK.
+# Preview automation is retained for future activation, but remains manually
+# dispatchable until the testing Android identity and credentials are verified.
 on:
-  push:
-    branches: [dev]
-    paths:
-      - "apps/employee-expo/**"
-      - "packages/shared/**"
-      - "package.json"
-      - "package-lock.json"
-      - "apps/employee-expo/.eas/workflows/**"
+  workflow_dispatch:
+    inputs:
+      git_ref:
+        description: "Testing commit SHA"
+        required: true
+        type: string
 
 concurrency:
   group: preview-mobile-${{ github.ref_name }}
@@ -22,7 +19,7 @@ jobs:
     name: Verify matching Cloudflare dev revision
     env:
       EXPECTED_COMMIT: ${{ github.sha }}
-      API_HEALTH_URL: https://g2c-construction-dev.go2clients.workers.dev/api/health
+      API_HEALTH_URL: https://tavattam-erp-api-dev.paperooffice.workers.dev/api/health
     steps:
       - name: Wait for dev API deployment
         run: |
@@ -90,7 +87,7 @@ jobs:
     environment: preview
     image: sdk-52
     env:
-      API_URL: https://g2c-construction-dev.go2clients.workers.dev
+      API_URL: https://tavattam-erp-api-dev.paperooffice.workers.dev
       EXPECTED_COMMIT: ${{ github.sha }}
     steps:
       - uses: eas/checkout

@@ -13,8 +13,8 @@
       },
       "env": {
         "APP_ENV": "development",
-        "EXPO_PUBLIC_API_URL": "https://g2c-construction-dev.go2clients.workers.dev/api",
-        "EXPO_PUBLIC_WEB_URL": "https://g2c-construction-dev.go2clients.workers.dev"
+        "EXPO_PUBLIC_API_URL": "https://tavattam-erp-api-dev.paperooffice.workers.dev/api",
+        "EXPO_PUBLIC_WEB_URL": "https://tavattam-erp-dev.paperooffice.workers.dev"
       }
     },
     "preview": {
@@ -26,8 +26,8 @@
       },
       "env": {
         "APP_ENV": "preview",
-        "EXPO_PUBLIC_API_URL": "https://g2c-construction-dev.go2clients.workers.dev/api",
-        "EXPO_PUBLIC_WEB_URL": "https://g2c-construction-dev.go2clients.workers.dev"
+        "EXPO_PUBLIC_API_URL": "https://tavattam-erp-api-dev.paperooffice.workers.dev/api",
+        "EXPO_PUBLIC_WEB_URL": "https://tavattam-erp-dev.paperooffice.workers.dev"
       }
     },
     "production": {
@@ -38,8 +38,8 @@
       },
       "env": {
         "APP_ENV": "production",
-        "EXPO_PUBLIC_API_URL": "https://construction.go2clients.com/api",
-        "EXPO_PUBLIC_WEB_URL": "https://construction.go2clients.com"
+        "EXPO_PUBLIC_API_URL": "https://tavattam-erp-api.paperooffice.workers.dev/api",
+        "EXPO_PUBLIC_WEB_URL": "https://tavattam-erp.paperooffice.workers.dev"
       }
     },
     "production-bundle": {
@@ -49,8 +49,8 @@
       },
       "env": {
         "APP_ENV": "production",
-        "EXPO_PUBLIC_API_URL": "https://construction.go2clients.com/api",
-        "EXPO_PUBLIC_WEB_URL": "https://construction.go2clients.com"
+        "EXPO_PUBLIC_API_URL": "https://tavattam-erp-api.paperooffice.workers.dev/api",
+        "EXPO_PUBLIC_WEB_URL": "https://tavattam-erp.paperooffice.workers.dev"
       }
     }
   },

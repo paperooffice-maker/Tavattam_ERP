@@ -106,21 +106,32 @@ if (localDb?.remote === true || localDocs?.remote === true || localBackups?.remo
   fail("local development Wrangler bindings must not set remote: true");
 }
 
-// Mobile releases run only through Expo Workflows (EAS update + build); never GitHub Actions.
+// Mobile releases run through the release-gated Expo workflow; never direct
+// push-triggered Expo automation or a competing GitHub mobile workflow.
 if (existsSync(resolve(".github/workflows/mobile-ci-cd.yml"))) {
   fail("mobile releases must run through Expo Workflows; remove .github/workflows/mobile-ci-cd.yml");
 }
 for (const [file, apiUrl] of [
-  ["production-mobile.yml", "https://construction.go2clients.com"],
-  ["preview-mobile.yml", "https://g2c-construction-dev.go2clients.workers.dev"],
+  ["production-mobile.yml", "https://tavattam-erp-api.paperooffice.workers.dev"],
+  ["preview-mobile.yml", "https://tavattam-erp-api-dev.paperooffice.workers.dev"],
 ]) {
   const easWorkflow = readFileSync(resolve("apps/employee-expo/.eas/workflows", file), "utf8");
-  if (/tavattam/i.test(easWorkflow)) fail(`${file} references legacy Tavattam targets`);
   if (!easWorkflow.includes(apiUrl)) fail(`${file} must target ${apiUrl}`);
-  if (!/type: update/.test(easWorkflow) || !/type: build/.test(easWorkflow)) {
-    fail(`${file} must perform both EAS update and EAS build`);
+  if (/^\s*push:/m.test(easWorkflow)) fail(`${file} must not have an automatic push trigger`);
+  if (!/workflow_dispatch:/.test(easWorkflow)) fail(`${file} must support explicit workflow dispatch`);
+  if (!/type: build/.test(easWorkflow)) {
+    fail(`${file} must perform an EAS build`);
   }
 }
+const productionMobile = readFileSync(resolve("apps/employee-expo/.eas/workflows/production-mobile.yml"), "utf8");
+if (/type: update/.test(productionMobile) || /get-build|fingerprint/.test(productionMobile)) {
+  fail("production-mobile.yml must always create a fresh APK and must not publish OTA or reuse a build");
+}
+const expoConfig = JSON.parse(readFileSync(resolve("apps/employee-expo/app.json"), "utf8")).expo;
+assertEqual(expoConfig.owner, "go2clients-app", "Expo owner");
+assertEqual(expoConfig.slug, "tavattam-tracking", "Expo slug");
+assertEqual(expoConfig.extra?.eas?.projectId, "e5919f27-a970-4f0d-9f09-616d4b57e974", "Expo project ID");
+assertEqual(expoConfig.android?.package, "com.tavattam.erp.tracking", "production Android package");
 
 console.log(
   `Verified ${branch} -> ${target.apiWorker}, then ${target.webWorker}; D1 ${target.databaseName}; R2 ${target.sourceBucket}/${target.backupBucket}; origin ${target.webUrl}`,

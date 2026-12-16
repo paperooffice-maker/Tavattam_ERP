@@ -21,9 +21,8 @@ const ALLOWED_MESSAGE_TYPES = new Set([
   "FILE_DOWNLOAD_DATA",
 ]);
 const TRUSTED_WEB_ORIGINS = new Set([
-  "https://g2c-construction-dev.go2clients.workers.dev",
-  "https://g2c-construction.go2clients.workers.dev",
-  "https://construction.go2clients.com",
+  "https://tavattam-erp-dev.paperooffice.workers.dev",
+  "https://tavattam-erp.paperooffice.workers.dev",
 ]);
 
 export function isTrustedBridgeOrigin(value: string) {

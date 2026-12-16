@@ -1,16 +1,14 @@
 name: Production mobile release
 
-# Expo Workflows is the only automatic mobile pipeline. Cloudflare Workers
-# Builds remains responsible for the web/API deployment on main.
+# Production mobile builds are dispatched by the successful Cloudflare release
+# workflow for the exact deployed commit.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "apps/employee-expo/**"
-      - "packages/shared/**"
-      - "package.json"
-      - "package-lock.json"
-      - "apps/employee-expo/.eas/workflows/**"
+  workflow_dispatch:
+    inputs:
+      git_ref:
+        description: "Successfully deployed main commit SHA"
+        required: true
+        type: string
 
 concurrency:
   group: production-mobile-${{ github.ref_name }}
@@ -20,9 +18,9 @@ jobs:
   verify_production_deployment:
     name: Verify matching Cloudflare production revision
     env:
-      EXPECTED_COMMIT: ${{ github.sha }}
-      API_HEALTH_URL: https://construction.go2clients.com/api/health
-      WEB_URL: https://construction.go2clients.com/
+      EXPECTED_COMMIT: ${{ inputs.git_ref }}
+      API_HEALTH_URL: https://tavattam-erp-api.paperooffice.workers.dev/api/health
+      WEB_URL: https://tavattam-erp.paperooffice.workers.dev/
     steps:
       - name: Wait for API and frontend deployment
         run: |
@@ -50,41 +48,13 @@ jobs:
           echo "Cloudflare production did not expose the expected source revision."
           exit 1
 
-  fingerprint:
-    name: Fingerprint production mobile runtime
-    needs: [verify_production_deployment]
-    type: fingerprint
-    environment: production
-
-  get_android_build:
-    name: Reuse compatible production Android build
-    needs: [fingerprint]
-    type: get-build
-    params:
-      platform: android
-      profile: production
-      fingerprint_hash: ${{ needs.fingerprint.outputs.android_fingerprint_hash }}
-      wait_for_in_progress: true
-
   build_android:
-    name: Build native production APK
-    needs: [get_android_build]
-    if: ${{ !needs.get_android_build.outputs.build_id }}
+    name: Build fresh production APK
+    needs: [verify_production_deployment]
     type: build
     params:
       platform: android
       profile: production
-
-  publish_ota:
-    name: Publish compatible production OTA update
-    needs: [get_android_build]
-    if: ${{ needs.get_android_build.outputs.build_id }}
-    type: update
-    environment: production
-    params:
-      platform: android
-      channel: production
-      message: "Production mobile update for ${{ github.sha }}"
 
   stage_native_apk:
     name: Verify and stage native production APK
@@ -92,8 +62,8 @@ jobs:
     environment: production
     image: sdk-52
     env:
-      API_URL: https://construction.go2clients.com
-      EXPECTED_COMMIT: ${{ github.sha }}
+      API_URL: https://tavattam-erp-api.paperooffice.workers.dev
+      EXPECTED_COMMIT: ${{ inputs.git_ref }}
     steps:
       - uses: eas/checkout
       - uses: eas/download_build
@@ -114,7 +84,7 @@ jobs:
           PACKAGE_ID=$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
           VERSION_CODE=$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p")
           VERSION_NAME=$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p")
-          test "$PACKAGE_ID" = "com.go2clients.construction"
+          test "$PACKAGE_ID" = "com.tavattam.erp.tracking"
           test -n "$VERSION_CODE" && test -n "$VERSION_NAME"
           CERT_INFO=$("$APKSIGNER" verify --print-certs "$APK_PATH")
           ACTUAL_FINGERPRINT=$(printf '%s\n' "$CERT_INFO" | sed -n "s/.*SHA-256 digest:\s*//p" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')

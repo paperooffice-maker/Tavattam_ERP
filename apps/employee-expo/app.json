@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "G2C Construction",
-    "slug": "g2c-construction",
-    "scheme": "g2cconstruction",
+    "name": "Tavattam",
+    "slug": "tavattam-tracking",
+    "scheme": "tavattamtracking",
     "version": "1.2.5",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -16,21 +16,21 @@
       "policy": "appVersion"
     },
     "updates": {
-      "url": "https://u.expo.dev/0fe6817e-8593-4376-8f94-ae59a3f4542c",
+      "url": "https://u.expo.dev/e5919f27-a970-4f0d-9f09-616d4b57e974",
       "checkAutomatically": "NEVER"
     },
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.go2clients.construction",
       "infoPlist": {
-        "NSCameraUsageDescription": "Allow G2C Construction to capture attendance verification photos.",
+        "NSCameraUsageDescription": "Allow Tavattam to capture attendance verification photos.",
         "UIBackgroundModes": [
           "location"
         ]
       }
     },
     "android": {
-      "package": "com.go2clients.construction",
+      "package": "com.tavattam.erp.tracking",
       "versionCode": 8,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
@@ -56,8 +56,8 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Allow G2C Construction to record your location in the background during an authorized attendance session.",
-          "locationWhenInUsePermission": "Allow G2C Construction to capture your location for attendance and authorized shift tracking.",
+          "locationAlwaysAndWhenInUsePermission": "Allow Tavattam to record your location in the background during an authorized attendance session.",
+          "locationWhenInUsePermission": "Allow Tavattam to capture your location for attendance and authorized shift tracking.",
           "isIosBackgroundLocationEnabled": true,
           "isAndroidBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": true
@@ -74,7 +74,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow G2C Construction to capture attendance verification photos.",
+          "cameraPermission": "Allow Tavattam to capture attendance verification photos.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
@@ -82,7 +82,7 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Allow G2C Construction to capture attendance verification photos.",
+          "cameraPermission": "Allow Tavattam to capture attendance verification photos.",
           "microphonePermission": false,
           "photosPermission": false
         }
@@ -90,7 +90,7 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "0fe6817e-8593-4376-8f94-ae59a3f4542c"
+        "projectId": "e5919f27-a970-4f0d-9f09-616d4b57e974"
       }
     },
     "owner": "go2clients-app"

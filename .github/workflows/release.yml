@@ -164,7 +164,13 @@ jobs:
             exit 1
           fi
       - name: Migrate, deploy production API & frontend, and verify health
-        run: npm run release:production
+        run: |
+          set -o pipefail
+          npm run release:production 2>&1 | tee release-production.log
+      - name: Require production release-complete signal
+        run: |
+          grep -q '"phase": "release-complete"' release-production.log
+          echo "Production release-complete signal verified."
       - name: Run production post-deployment smoke tests
         run: node scripts/smoke-test.mjs --environment production
       - name: Report final production deployment status
@@ -174,4 +180,50 @@ jobs:
           echo "- Release ID: \`${{ env.RELEASE_ID }}\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- Branch: \`main\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- Status: \`${{ job.status }}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  dispatch_production_mobile:
+    name: Dispatch production Expo APK
+    needs: deploy_production
+    if: github.ref == 'refs/heads/main' && needs.deploy_production.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      EXPO_PROJECT_ID: e5919f27-a970-4f0d-9f09-616d4b57e974
+      EXPO_WORKFLOW_FILE: production-mobile.yml
+      DEPLOYED_COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          ref: ${{ github.sha }}
+      - name: Require Expo authentication
+        run: test -n "$EXPO_TOKEN"
+      - name: Check existing dispatch reservation
+        run: node scripts/check-expo-dispatch-state.mjs
+      - name: Reserve this commit for one Expo dispatch
+        run: |
+          set -euo pipefail
+          mkdir -p .expo-dispatch-reservation
+          cat > .expo-dispatch-reservation/reservation.json <<EOF
+          {"commit":"${DEPLOYED_COMMIT}","projectId":"${EXPO_PROJECT_ID}","workflow":"${EXPO_WORKFLOW_FILE}","runId":"${GITHUB_RUN_ID}","runAttempt":"${GITHUB_RUN_ATTEMPT}"}
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: expo-dispatch-reservation-${{ github.sha }}
+          path: .expo-dispatch-reservation/reservation.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Dispatch exact deployed commit to Expo
+        id: expo_dispatch
+        run: node scripts/dispatch-expo-production.mjs
+      - name: Report Expo dispatch
+        if: always()
+        run: |
+          echo "### Production mobile dispatch" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Commit: $DEPLOYED_COMMIT" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Expo workflow run: ${{ steps.expo_dispatch.outputs.expo_workflow_run_id || 'not dispatched' }}" >> "$GITHUB_STEP_SUMMARY"
 

@@ -41,7 +41,7 @@ jobs:
           else
             git fetch --no-tags --depth=1 origin "$BASE"
           fi
-          DECISION=$(node scripts/detect-mobile-native-change.mjs --base "$BASE" --head "$HEAD_SHA")
+          DECISION=$(node ../../scripts/detect-mobile-native-change.mjs --base "$BASE" --head "$HEAD_SHA")
           MODE=$(printf '%s' "$DECISION" | node -e 'let t="";process.stdin.on("data",c=>t+=c);process.stdin.on("end",()=>{const d=JSON.parse(t);process.stdout.write(d.nativeChanged ? "native" : (d.otaCompatible ? "ota" : "skip"));})')
           echo "$DECISION"
           set-output mode "$MODE"

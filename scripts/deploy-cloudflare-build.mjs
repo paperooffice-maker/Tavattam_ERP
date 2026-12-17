@@ -1,12 +1,13 @@
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
+import { ACCOUNT_ID } from "./deployment-targets.mjs";
 
 const [component, environment] = process.argv.slice(2);
 const targets = {
   "api:dev": {
     branch: "dev",
     config: "apps/api/wrangler.jsonc",
-    worker: "tavattam-api-dev",
+    worker: "tavattam-erp-api-dev",
   },
   "web:dev": {
     branch: "dev",
@@ -16,7 +17,7 @@ const targets = {
   "api:production": {
     branch: "main",
     config: "apps/api/wrangler.jsonc",
-    worker: "tavattam-api",
+    worker: "tavattam-erp-api",
   },
   "web:production": {
     branch: "main",
@@ -40,6 +41,19 @@ function sourceCommit() {
 
 const target = targets[`${component}:${environment}`];
 if (!target) fail("target must be api|web and dev|production");
+
+if (process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_ACCOUNT_ID !== ACCOUNT_ID) {
+  fail(`CLOUDFLARE_ACCOUNT_ID must target the approved Paperooffice account ${ACCOUNT_ID}`);
+}
+
+const accountCheck = spawnSync(
+  process.execPath,
+  [resolve("node_modules", "wrangler", "bin", "wrangler.js"), "whoami"],
+  { encoding: "utf8", env: process.env },
+);
+if (accountCheck.status !== 0 || !accountCheck.stdout.includes(ACCOUNT_ID)) {
+  fail(`authenticated Wrangler account must be ${ACCOUNT_ID}; refuse deployment`);
+}
 
 if (process.env.RELEASE_DATABASE_VERIFIED !== "true") {
   fail("direct Worker deployment is blocked; run scripts/release-orchestrator.mjs after migration and schema verification");

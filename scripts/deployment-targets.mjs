@@ -4,18 +4,19 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-export const ACCOUNT_SUBDOMAIN = "go2clients";
+export const ACCOUNT_ID = "86e8f3461770ae3ead1208da169dfec8";
+export const ACCOUNT_SUBDOMAIN = "paperoffice";
 
 export const targets = Object.freeze({
   dev: Object.freeze({
     label: "testing",
     branch: "dev",
-    apiWorker: "tavattam-api-dev",
+    apiWorker: "tavattam-erp-api-dev",
     webWorker: "tavattam-erp-dev",
-    apiUrl: `https://tavattam-api-dev.${ACCOUNT_SUBDOMAIN}.workers.dev`,
+    apiUrl: `https://tavattam-erp-api-dev.${ACCOUNT_SUBDOMAIN}.workers.dev`,
     webUrl: `https://tavattam-erp-dev.${ACCOUNT_SUBDOMAIN}.workers.dev`,
-    databaseName: "tavattam-erp-dev",
-    databaseId: "0e63618d-aa3c-4b17-9f40-9214f2c5b38d",
+    databaseName: "tavattam-erp-db-dev",
+    databaseId: "32bd804e-2e62-42ea-ab28-6cbe4d701fea",
     sourceBucket: "tavattam-erp-assets-dev",
     deployEnvironment: "testing",
     runtimeEnvironment: "development",
@@ -23,9 +24,9 @@ export const targets = Object.freeze({
   production: Object.freeze({
     label: "production",
     branch: "main",
-    apiWorker: "tavattam-api",
+    apiWorker: "tavattam-erp-api",
     webWorker: "tavattam-erp",
-    apiUrl: `https://tavattam-api.${ACCOUNT_SUBDOMAIN}.workers.dev`,
+    apiUrl: `https://tavattam-erp-api.${ACCOUNT_SUBDOMAIN}.workers.dev`,
     webUrl: `https://tavattam-erp.${ACCOUNT_SUBDOMAIN}.workers.dev`,
     databaseName: "tavattam-erp-db",
     databaseId: "7a181799-1495-4061-9b05-68be2a5a9b79",

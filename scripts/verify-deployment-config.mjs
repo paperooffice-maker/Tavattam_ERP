@@ -3,7 +3,7 @@
 // target does not match the intended environment.
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { readWranglerConfig, targets } from "./deployment-targets.mjs";
+import { ACCOUNT_ID, readWranglerConfig, targets } from "./deployment-targets.mjs";
 
 const args = new Map();
 for (let index = 2; index < process.argv.length; index += 2) {
@@ -30,6 +30,8 @@ assertEqual(branch, target.branch, `${environment} deployment branch`);
 
 const apiConfig = readWranglerConfig("api");
 const webConfig = readWranglerConfig("web");
+assertEqual(apiConfig.account_id, ACCOUNT_ID, "API Cloudflare account");
+assertEqual(webConfig.account_id, ACCOUNT_ID, "frontend Cloudflare account");
 const apiEnvironment = apiConfig.env?.[environment];
 const webEnvironment = webConfig.env?.[environment];
 const findBinding = (list, key, value) => list?.find((entry) => entry[key] === value);
@@ -106,8 +108,8 @@ if (existsSync(resolve(".github/workflows/mobile-ci-cd.yml"))) {
   fail("mobile releases must run through Expo Workflows; remove .github/workflows/mobile-ci-cd.yml");
 }
 for (const [file, apiUrl] of [
-  ["production-mobile.yml", "https://tavattam-api.go2clients.workers.dev"],
-  ["preview-mobile.yml", "https://tavattam-api-dev.go2clients.workers.dev"],
+  ["production-mobile.yml", "https://tavattam-erp-api.paperoffice.workers.dev"],
+  ["preview-mobile.yml", "https://tavattam-erp-api-dev.paperoffice.workers.dev"],
 ]) {
   const easWorkflow = readFileSync(resolve("apps/employee-expo/.eas/workflows", file), "utf8");
   if (!easWorkflow.includes(apiUrl)) fail(`${file} must target ${apiUrl}`);

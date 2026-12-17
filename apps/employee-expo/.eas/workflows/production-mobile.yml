@@ -32,8 +32,8 @@ jobs:
     if: ${{ github.ref_name == 'main' }}
     env:
       EXPECTED_COMMIT: ${{ github.sha }}
-      API_HEALTH_URL: https://tavattam-api.go2clients.workers.dev/api/health
-      WEB_URL: https://tavattam-erp.go2clients.workers.dev/
+      API_HEALTH_URL: https://tavattam-erp-api.paperoffice.workers.dev/api/health
+      WEB_URL: https://tavattam-erp.paperoffice.workers.dev/
     steps:
       - name: Wait for API and frontend deployment
         run: |
@@ -94,7 +94,7 @@ jobs:
     environment: production
     image: sdk-52
     env:
-      API_URL: https://tavattam-api.go2clients.workers.dev
+      API_URL: https://tavattam-erp-api.paperoffice.workers.dev
       EXPECTED_COMMIT: ${{ github.sha }}
     steps:
       - uses: eas/checkout

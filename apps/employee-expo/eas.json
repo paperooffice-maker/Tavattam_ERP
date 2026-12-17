@@ -38,8 +38,8 @@
       },
       "env": {
         "APP_ENV": "production",
-        "EXPO_PUBLIC_API_URL": "https://tavattam-erp-api.paperoffice.workers.dev/api",
-        "EXPO_PUBLIC_WEB_URL": "https://tavattam-erp.paperoffice.workers.dev"
+        "EXPO_PUBLIC_API_URL": "https://erp.tavattam.com/api",
+        "EXPO_PUBLIC_WEB_URL": "https://erp.tavattam.com"
       }
     },
     "production-bundle": {
@@ -49,8 +49,8 @@
       },
       "env": {
         "APP_ENV": "production",
-        "EXPO_PUBLIC_API_URL": "https://tavattam-erp-api.paperoffice.workers.dev/api",
-        "EXPO_PUBLIC_WEB_URL": "https://tavattam-erp.paperoffice.workers.dev"
+        "EXPO_PUBLIC_API_URL": "https://erp.tavattam.com/api",
+        "EXPO_PUBLIC_WEB_URL": "https://erp.tavattam.com"
       }
     }
   },

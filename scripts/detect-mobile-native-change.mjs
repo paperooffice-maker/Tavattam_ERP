@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
 const args = process.argv.slice(2);
@@ -17,6 +16,64 @@ function git(...gitArgs) {
   return result.stdout;
 }
 
+function gitFile(ref, path) {
+  return git("show", `${ref}:${path}`);
+}
+
+function parseJson(ref, path) {
+  return JSON.parse(gitFile(ref, path));
+}
+
+function collectChangedPaths(before, after, path = []) {
+  if (before === after) return [];
+  if (!before || !after || typeof before !== "object" || typeof after !== "object" || Array.isArray(before) || Array.isArray(after)) {
+    return [path.join(".")];
+  }
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+  return [...keys].flatMap((key) => collectChangedPaths(before[key], after[key], [...path, key]));
+}
+
+const easUrlPath = /^build\.(development|preview|production|production-bundle)\.env\.EXPO_PUBLIC_(API|WEB)_URL$/;
+const validHttpsUrl = (value, kind) => {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.username === "" && url.password === "" &&
+      url.search === "" && url.hash === "" &&
+      (kind === "WEB" ? url.pathname === "/" || url.pathname === "" : url.pathname === "/api");
+  } catch {
+    return false;
+  }
+};
+
+function clientUrls(ref) {
+  const source = gitFile(ref, "apps/employee-expo/src/api/client.ts");
+  const valueFor = (name) => source.match(new RegExp(`export const ${name} = [\\\"']([^\\\"']+)[\\\"']`))?.[1];
+  return {
+    DEV_API_URL: valueFor("DEV_API_URL"),
+    PROD_API_URL: valueFor("PROD_API_URL"),
+    DEV_WEB_URL: valueFor("DEV_WEB_URL"),
+    PROD_WEB_URL: valueFor("PROD_WEB_URL"),
+  };
+}
+
+function easUrlChangesAreCompatible(after, changedPaths, head) {
+  if (!changedPaths.length || changedPaths.some((path) => !easUrlPath.test(path))) return false;
+  const urls = clientUrls(head);
+  for (const path of changedPaths) {
+    const [, profile, kind] = path.match(easUrlPath);
+    const value = profile === "production" || profile === "production-bundle"
+      ? after.build[profile].env[`EXPO_PUBLIC_${kind}_URL`]
+      : after.build[profile].env[`EXPO_PUBLIC_${kind}_URL`];
+    if (!validHttpsUrl(value, kind)) return false;
+    const expected = profile === "production" || profile === "production-bundle"
+      ? urls[`PROD_${kind}_URL`]
+      : urls[`DEV_${kind}_URL`];
+    if (value !== expected) return false;
+  }
+  return true;
+}
+
 if (!base) fail("Usage: node scripts/detect-mobile-native-change.mjs --base <commit> [--head <commit>]");
 
 const files = git("diff", "--name-only", base, head).split(/\r?\n/).filter(Boolean);
@@ -30,7 +87,14 @@ const nativeConfigPattern = /(^|\n)[+\-]\s*["']?(plugins|permissions|runtimeVers
 if (files.some((file) => /^apps\/employee-expo\/(android|ios)\//.test(file))) reasons.push("native source tree changed");
 if (files.some((file) => /^apps\/employee-expo\/plugins\//.test(file))) reasons.push("Expo config plugin changed");
 if (files.some((file) => /^apps\/employee-expo\/assets\/(icon|adaptive-icon|splash|notification-icon)/.test(file))) reasons.push("native asset changed");
-if (files.includes("apps/employee-expo/eas.json")) reasons.push("EAS build profile changed");
+if (files.includes("apps/employee-expo/eas.json")) {
+  const beforeEas = parseJson(base, "apps/employee-expo/eas.json");
+  const afterEas = parseJson(head, "apps/employee-expo/eas.json");
+  const changedPaths = collectChangedPaths(beforeEas, afterEas);
+  if (!easUrlChangesAreCompatible(afterEas, changedPaths, head)) {
+    reasons.push("EAS configuration changed outside approved OTA URL settings");
+  }
+}
 if (files.includes("apps/employee-expo/app.config.ts")) reasons.push("Expo dynamic config changed");
 
 if (files.includes("apps/employee-expo/app.json")) {
@@ -40,8 +104,8 @@ if (files.includes("apps/employee-expo/app.json")) {
 
 for (const manifest of ["apps/employee-expo/package.json", "package.json"]) {
   if (!files.includes(manifest)) continue;
-  const before = JSON.parse(git("show", `${base}:${manifest}`));
-  const after = JSON.parse(readFileSync(manifest, "utf8"));
+  const before = parseJson(base, manifest);
+  const after = parseJson(head, manifest);
   const beforeDeps = { ...(before.dependencies ?? {}), ...(before.devDependencies ?? {}) };
   const afterDeps = { ...(after.dependencies ?? {}), ...(after.devDependencies ?? {}) };
   for (const name of new Set([...Object.keys(beforeDeps), ...Object.keys(afterDeps)])) {

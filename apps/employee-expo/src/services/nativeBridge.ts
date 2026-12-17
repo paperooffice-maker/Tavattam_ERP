@@ -22,7 +22,7 @@ const ALLOWED_MESSAGE_TYPES = new Set([
 ]);
 const TRUSTED_WEB_ORIGINS = new Set([
   "https://tavattam-erp-dev.paperoffice.workers.dev",
-  "https://tavattam-erp.paperoffice.workers.dev",
+  "https://erp.tavattam.com",
 ]);
 
 export function isTrustedBridgeOrigin(value: string) {

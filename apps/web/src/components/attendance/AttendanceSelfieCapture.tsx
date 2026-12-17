@@ -256,6 +256,10 @@ export function AttendanceSelfieCapture({ action, label, mode, attendanceId, max
     canvas.height = Math.round(source.videoHeight * scale);
     const context = canvas.getContext("2d");
     if (!context) { setCameraError("Could not capture the selfie. Try opening the device camera."); setCameraState("fallback"); return; }
+    if (facingMode === "user") {
+      context.translate(canvas.width, 0);
+      context.scale(-1, 1);
+    }
     context.drawImage(source, 0, 0, canvas.width, canvas.height);
     takingPhoto.current = true;
     canvas.toBlob((blob) => {
@@ -296,7 +300,7 @@ export function AttendanceSelfieCapture({ action, label, mode, attendanceId, max
     {photo ? <img src={photo.preview} alt="Attendance selfie" className="min-h-0 w-full flex-1 object-contain" />
       : <div className="relative min-h-0 flex-1 overflow-hidden bg-black text-white">
         <video ref={video} autoPlay muted playsInline aria-label="Front camera preview"
-          className="absolute inset-0 h-full w-full -scale-x-100 object-contain"
+          className={`absolute inset-0 h-full w-full object-contain ${facingMode === "user" ? "-scale-x-100" : ""}`}
           onCanPlay={() => setCameraState((state) => state === "fallback" ? state : "ready")}
           onError={() => setCameraState("fallback")} />
         {cameraState === "ready" ? null

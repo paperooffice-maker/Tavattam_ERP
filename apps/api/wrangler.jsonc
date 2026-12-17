@@ -74,8 +74,8 @@
       "d1_databases": [
         {
           "binding": "DB",
-          "database_name": "tavattam-erp-db-dev",
-          "database_id": "32bd804e-2e62-42ea-ab28-6cbe4d701fea",
+          "database_name": "tavattam-erp-dev",
+          "database_id": "0e63618d-aa3c-4b17-9f40-9214f2c5b38d",
           "remote": true,
           "migrations_dir": "../../packages/database/migrations"
         }

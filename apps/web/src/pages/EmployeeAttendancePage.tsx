@@ -1855,7 +1855,9 @@ const handleSaveAll = async () => {
                 ? <AttendanceSelfieCapture key={captureAction} action={captureAction} label={captureLabels[captureAction]}
                     mode={selectedCapture.location ?? "OPTIONAL"} attendanceId={captureAttendanceId}
                     maxAccuracyMeters={selfData?.locationConfig?.maxAccuracyMeters}
-                    busy={isCheckingIn || isCheckingOut} error={captureError} onSubmit={submitAttendanceCapture} />
+                    busy={isCheckingIn || isCheckingOut} error={captureError}
+                    onClose={() => { if (!captureSubmissionPending.current) { closeCapture(); if (requestedCapture) navigate("/my-attendance", { replace: true }); } }}
+                    onSubmit={submitAttendanceCapture} />
                 : <AttendanceLocationCapture key={captureAction} action={captureAction} mode={selectedCapture.location ?? "OPTIONAL"}
                     attendanceId={captureAttendanceId} maxAccuracyMeters={selfData?.locationConfig?.maxAccuracyMeters}
                     busy={isCheckingIn || isCheckingOut} error={captureError}

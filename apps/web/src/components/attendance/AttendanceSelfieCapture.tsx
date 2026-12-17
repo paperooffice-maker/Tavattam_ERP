@@ -270,12 +270,12 @@ export function AttendanceSelfieCapture({ action, label, mode, attendanceId, max
   return <div className="space-y-3">
     {(error || cameraError) && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error || cameraError}</p>}
     {photo ? <img src={photo.preview} alt="Attendance selfie" className="h-[min(38dvh,19rem)] min-h-36 w-full rounded-xl bg-slate-900 object-contain" />
-      : <div className="relative flex h-[min(38dvh,19rem)] min-h-36 items-center justify-center overflow-hidden rounded-xl bg-slate-900 text-white">
+      : <div className="relative flex h-[min(62dvh,34rem)] min-h-56 items-center justify-center overflow-hidden rounded-xl bg-slate-900 text-white">
         <video ref={video} autoPlay muted playsInline aria-label="Front camera preview"
           className="absolute inset-0 h-full w-full -scale-x-100 object-cover"
           onCanPlay={() => setCameraState((state) => state === "fallback" ? state : "ready")}
           onError={() => setCameraState("fallback")} />
-        {cameraState === "ready" ? <div aria-hidden="true" className="pointer-events-none absolute h-3/4 w-[45%] max-w-40 rounded-[50%] border-2 border-dashed border-white/85" />
+        {cameraState === "ready" ? null
           : cameraState === "opening" ? <p role="status" className="z-10 flex items-center gap-2 text-sm"><Loader2 className="size-4 animate-spin" />Opening camera…</p>
             : <label className="z-10 flex cursor-pointer items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm font-semibold text-slate-900 focus-within:ring-2 focus-within:ring-blue-400">
               <Camera className="size-4" aria-hidden="true" /> Open Device Camera

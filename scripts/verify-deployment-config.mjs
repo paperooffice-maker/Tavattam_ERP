@@ -107,23 +107,25 @@ if (localDb?.remote === true || localDocs?.remote === true) {
 if (existsSync(resolve(".github/workflows/mobile-ci-cd.yml"))) {
   fail("mobile releases must run through Expo Workflows; remove .github/workflows/mobile-ci-cd.yml");
 }
-for (const [file, apiUrl] of [
-  ["production-mobile.yml", "https://tavattam-erp-api.paperoffice.workers.dev"],
-  ["preview-mobile.yml", "https://tavattam-erp-api-dev.paperoffice.workers.dev"],
+for (const [file, branch, channel] of [
+  ["production-mobile.yml", "main", "production"],
+  ["preview-mobile.yml", "dev", "preview"],
 ]) {
   const easWorkflow = readFileSync(resolve("apps/employee-expo/.eas/workflows", file), "utf8");
-  if (!easWorkflow.includes(apiUrl)) fail(`${file} must target ${apiUrl}`);
   if (!/^\s*push:/m.test(easWorkflow)) fail(`${file} must have an automatic push trigger`);
-  if (!/type: build/.test(easWorkflow)) {
-    fail(`${file} must perform an EAS build`);
+  if (!new RegExp(`branches:\\s*\\[${branch}\\]`).test(easWorkflow)) fail(`${file} must trigger only from ${branch}`);
+  if (!/type: update/.test(easWorkflow)) fail(`${file} must publish an EAS OTA update`);
+  if (!new RegExp(`channel:\\s*${channel}`).test(easWorkflow)) fail(`${file} must publish only to the ${channel} channel`);
+  if (/type: build|stage_native_apk|release\/upload/.test(easWorkflow)) {
+    fail(`${file} must not build or stage APKs automatically`);
   }
 }
 const productionMobile = readFileSync(resolve("apps/employee-expo/.eas/workflows/production-mobile.yml"), "utf8");
 if (!/needs\.classify\.outputs\.mode/.test(productionMobile)) {
   fail("production-mobile.yml must declare and honor the mobile classification decision");
 }
-if (!/type: update/.test(productionMobile) || !/type: build/.test(productionMobile) || !/stage_native_apk/.test(productionMobile)) {
-  fail("production-mobile.yml must support both compatible OTA updates and native APK staging");
+if (!/type: update/.test(productionMobile) || /type: build|stage_native_apk|release\/upload/.test(productionMobile)) {
+  fail("production-mobile.yml must publish compatible OTA updates without automatic APK builds or release staging");
 }
 const expoConfig = JSON.parse(readFileSync(resolve("apps/employee-expo/app.json"), "utf8")).expo;
 assertEqual(expoConfig.owner, "go2clients-app", "Expo owner");

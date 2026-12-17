@@ -11,7 +11,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
 
   return {
     ...config,
-    name: isTesting ? "Tavattam (Dev)" : (config.name ?? "Tavattam"),
+    name: "G2C Tavattam",
     slug: config.slug ?? "tavattam-tracking",
     scheme: isTesting ? "tavattamtrackingdev" : "tavattamtracking",
     ios: {

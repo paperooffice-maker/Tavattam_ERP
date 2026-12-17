@@ -243,7 +243,7 @@ describe("Native Bridge Security & Origin Validation", () => {
       expect(preventDefault).toHaveBeenCalled();
       const fileUri = `file:///mock-cache/${filename}`;
       await vi.waitFor(() => expect(Sharing.shareAsync).toHaveBeenCalledWith(fileUri, {
-        dialogTitle: `G2C Construction - ${filename}`,
+        dialogTitle: `G2C Tavattam - ${filename}`,
         mimeType: "application/pdf",
       }));
       expect(FileSystem.writeAsStringAsync).toHaveBeenCalledWith(fileUri, base64, { encoding: "base64" });

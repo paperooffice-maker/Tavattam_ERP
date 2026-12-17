@@ -60,8 +60,8 @@ function permissionState(permission: Permission, needs: boolean): ReadinessState
 function preciseState(permission: Permission, needs: boolean): ReadinessState {
   if (!needs) return "Not Required";
   if (!permission.granted) return permission.canAskAgain ? "Permission Required" : "Permission Denied";
-  const accuracy = (permission as Permission & { accuracy?: string }).accuracy;
-  return accuracy === "coarse" ? "Settings Required" : "Ready";
+  const accuracy = String((permission as Permission & { accuracy?: string }).accuracy ?? "").toLowerCase();
+  return ["coarse", "reduced"].includes(accuracy) ? "Settings Required" : "Ready";
 }
 
 export async function readLocationReadiness(

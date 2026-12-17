@@ -51,4 +51,13 @@ describe("location readiness", () => {
     expect(result.precise).toBe("Settings Required");
     expect(result.ready).toBe(false);
   });
+
+  it("treats Android reduced accuracy as requiring precise location", async () => {
+    const result = await readLocationReadiness(
+      { needsForeground: true, needsPrecise: true, needsBackground: false },
+      provider({ getForegroundPermissionsAsync: async () => ({ granted: true, canAskAgain: false, accuracy: "reduced" } as any) }),
+    );
+    expect(result.precise).toBe("Settings Required");
+    expect(result.ready).toBe(false);
+  });
 });

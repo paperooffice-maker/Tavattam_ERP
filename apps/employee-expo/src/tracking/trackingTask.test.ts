@@ -131,7 +131,7 @@ describe("Expo background task (simulated providers)", () => {
       timeInterval: 1_000,
       accuracy: 4,
       foregroundService: expect.objectContaining({
-        notificationTitle: "G2C Construction",
+        notificationTitle: "G2C Tavattam",
         notificationBody: "Live location tracking is active during your work session.",
         killServiceOnDestroy: false,
       }),

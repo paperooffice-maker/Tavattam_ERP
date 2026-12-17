@@ -69,7 +69,7 @@ export function getInjectedBridgeScript(approvedOrigin: string, apiOrigin = appr
   }
   window.__TAVATTAM_BRIDGE_INITIALIZED__ = true;
 
-  // Signal to the webpage that it is running inside the official G2C Construction Android application
+    // Signal to the webpage that it is running inside the official G2C Tavattam Android application
   window.__TAVATTAM_NATIVE_APP__ = {
     platform: ${JSON.stringify(platform)},
     isNativeApp: true,

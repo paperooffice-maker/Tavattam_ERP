@@ -347,6 +347,7 @@ function LocationReadinessCard({ readiness, preparing, onPrepare, onRefresh, onS
     {readiness.needsBackground && status("Background operation", readiness.backgroundOperation)}
     {readiness.needsBackground && <Text style={styles.readinessHint}>Live tracking starts only after an eligible attendance session and server authorization. Keep the foreground notification visible during tracking.</Text>}
     {!readiness.ready && readiness.precise === "Settings Required" && <Text style={styles.readinessHint}>Precise location is required for this attendance policy. Use Settings to change Android Location permission from Approximate to Precise.</Text>}
+    {!readiness.ready && readiness.needsBackground && readiness.background !== "Ready" && <Text style={styles.readinessHint}>For live tracking, choose “Allow all the time” for location access where Android offers that option, then return to Tavattam and tap Check again.</Text>}
     <View style={styles.readinessActions}>
       {!readiness.ready && <TouchableOpacity accessibilityRole="button" style={styles.prepareBtn} onPress={onPrepare} disabled={preparing}>
         {preparing ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.prepareBtnText}>Enable location</Text>}

@@ -1,6 +1,7 @@
 import { calculateHaversineDistanceMeters, hasValidGpsCoordinates } from "@tavattam/shared";
 
-const ACQUISITION_MS = 15_000;
+const BALANCED_ACQUISITION_MS = 8_000;
+const ACCURATE_ACQUISITION_MS = 15_000;
 const TARGET_ACCURACY_METERS = 10;
 const MAX_PLAUSIBLE_SPEED = 45;
 
@@ -23,7 +24,10 @@ function consistentFixes(a: GeolocationPosition, b: GeolocationPosition) {
   return distanceBetween(a, b) <= uncertaintyBetween(a, b) + MAX_PLAUSIBLE_SPEED * elapsedSeconds;
 }
 
-export function requestCurrentBrowserGps({ signal, maxAccuracyMeters, onProgress }: AcquisitionOptions = {}): Promise<GeolocationPosition> {
+function requestBrowserGpsAttempt({ signal, maxAccuracyMeters, onProgress, enableHighAccuracy, acquisitionMs }: AcquisitionOptions & {
+  enableHighAccuracy: boolean;
+  acquisitionMs: number;
+}): Promise<GeolocationPosition> {
   const target = maxAccuracyMeters && maxAccuracyMeters > 0
     ? Math.min(TARGET_ACCURACY_METERS, maxAccuracyMeters) : TARGET_ACCURACY_METERS;
   return new Promise((resolve, reject) => {
@@ -66,7 +70,7 @@ export function requestCurrentBrowserGps({ signal, maxAccuracyMeters, onProgress
       else if (sawStaleReading) finish(new Error("The device returned an old GPS reading. Refresh to request a fresh location."));
       else if (providerUnavailable) finish(new Error("Location unavailable. Turn on device location and refresh."));
       else finish(new Error("GPS request timed out. Move to an open area and refresh."));
-    }, ACQUISITION_MS);
+    }, acquisitionMs);
 
     try {
       watchId = geolocation.watchPosition((fix) => {
@@ -110,10 +114,23 @@ export function requestCurrentBrowserGps({ signal, maxAccuracyMeters, onProgress
           // The provider may recover before the acquisition deadline.
           providerUnavailable = true;
         }
-      }, { enableHighAccuracy: true, maximumAge: 0, timeout: ACQUISITION_MS });
+      }, { enableHighAccuracy, maximumAge: 0, timeout: acquisitionMs });
       if (settled) geolocation.clearWatch(watchId);
     } catch {
       finish(new Error("Location unavailable. Turn on device location and refresh."));
     }
   });
+}
+
+export async function requestCurrentBrowserGps(options: AcquisitionOptions = {}): Promise<GeolocationPosition> {
+  try {
+    // Let Chrome use network-assisted positioning first; this is substantially
+    // more reliable indoors than starting with a satellite-only request.
+    return await requestBrowserGpsAttempt({ ...options, enableHighAccuracy: false, acquisitionMs: BALANCED_ACQUISITION_MS });
+  } catch (firstError) {
+    if (options.signal?.aborted || (firstError instanceof Error && /permission denied|cancelled/i.test(firstError.message))) throw firstError;
+    // If the balanced fix did not meet the configured target, give the OS one
+    // bounded high-accuracy retry. No cached position is accepted.
+    return requestBrowserGpsAttempt({ ...options, enableHighAccuracy: true, acquisitionMs: ACCURATE_ACQUISITION_MS });
+  }
 }

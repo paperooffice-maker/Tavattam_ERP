@@ -1,184 +1,66 @@
-name: Production mobile release
+name: Publish production OTA update
 
-# Expo's GitHub integration owns mobile release selection. Cloudflare Workers
-# Builds must expose the same source revision before any mobile job proceeds.
 on:
   push:
     branches: [main]
     paths:
-      - "apps/employee-expo/**"
-      - "packages/shared/**"
+      - "apps/employee-expo/src/**"
+      - "apps/employee-expo/App.tsx"
+      - "apps/employee-expo/index.js"
+      - "apps/employee-expo/app.json"
+      - "apps/employee-expo/app.config.ts"
+      - "apps/employee-expo/eas.json"
+      - "apps/employee-expo/package.json"
+      - "apps/employee-expo/package-lock.json"
+      - "apps/employee-expo/assets/**"
+      - "apps/employee-expo/.eas/workflows/**"
+      - "packages/shared/src/**"
+      - "packages/shared/package.json"
       - "package.json"
       - "package-lock.json"
-      - "apps/employee-expo/.eas/workflows/**"
-  workflow_dispatch:
-    inputs:
-      git_ref:
-        description: "Successfully deployed main commit SHA"
-        required: true
-        type: string
-      release_mode:
-        description: "skip, ota, or native"
-        required: true
-        type: string
-
 concurrency:
   group: production-mobile-${{ github.ref_name }}
   cancel_in_progress: false
 
 jobs:
-  verify_production_deployment:
-    name: Verify matching Cloudflare production revision
-    if: ${{ github.ref_name == 'main' }}
-    env:
-      EXPECTED_COMMIT: ${{ github.sha }}
-      API_HEALTH_URL: https://tavattam-erp-api.paperoffice.workers.dev/api/health
-      WEB_URL: https://tavattam-erp.paperoffice.workers.dev/
-    steps:
-      - name: Wait for API and frontend deployment
-        run: |
-          set -euo pipefail
-          for attempt in $(seq 1 60); do
-            BODY=$(curl -fsS --max-time 15 "$API_HEALTH_URL" || true)
-            WEB_REVISION=$(curl -fsS -D - -o /dev/null --max-time 15 "$WEB_URL" 2>/dev/null | awk 'tolower($1)=="x-deployment-revision:" {print $2}' | tr -d '\r' | tail -1 || true)
-            if printf '%s' "$BODY" | node -e '
-              let text = "";
-              process.stdin.on("data", chunk => text += chunk);
-              process.stdin.on("end", () => {
-                try {
-                  const data = JSON.parse(text);
-                  const expected = process.env.EXPECTED_COMMIT;
-                  process.exit(data.status === "ok" && data.environment === "production" && data.deployment === "production" && data.database === "ok" && data.revision === expected ? 0 : 1);
-                } catch { process.exit(1); }
-              });
-            ' && [ "$WEB_REVISION" = "$EXPECTED_COMMIT" ]; then
-              echo "Verified API and frontend revision ${EXPECTED_COMMIT}."
-              exit 0
-            fi
-            echo "Waiting for Cloudflare revision ${EXPECTED_COMMIT} (attempt ${attempt}/60)."
-            sleep 10
-          done
-          echo "Cloudflare production did not expose the expected source revision."
-          exit 1
-
   classify:
-    name: Classify cumulative mobile changes
-    needs: [verify_production_deployment]
-    if: ${{ github.ref_name == 'main' }}
+    name: Check production OTA compatibility
     outputs:
       mode: ${{ steps.decision.outputs.mode }}
+    env:
+      BASE_SHA: ${{ github.event.before }}
+      HEAD_SHA: ${{ github.sha }}
     steps:
       - uses: eas/checkout
       - id: decision
+        name: Detect native changes
         run: |
           set -euo pipefail
-          BASELINE=$(git ls-remote origin refs/heads/mobile-production-baseline | awk '{print $1}')
-          BASELINE=${BASELINE:-$(git rev-parse HEAD^ 2>/dev/null || git rev-list --max-parents=0 HEAD)}
-          DECISION=$(node scripts/detect-mobile-native-change.mjs --base "$BASELINE" --head "${{ github.sha }}")
-          MODE=$(printf '%s' "$DECISION" | node -e 'let t="";process.stdin.on("data",c=>t+=c);process.stdin.on("end",()=>process.stdout.write(JSON.parse(t).nativeChanged ? "native" : (JSON.parse(t).otaCompatible ? "ota" : "skip")))')
+          BASE="${BASE_SHA}"
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            BASE=$(git rev-parse HEAD^ 2>/dev/null || git rev-parse HEAD)
+          else
+            git fetch --no-tags --depth=1 origin "$BASE"
+          fi
+          DECISION=$(node ../../scripts/detect-mobile-native-change.mjs --base "$BASE" --head "$HEAD_SHA")
+          MODE=$(printf '%s' "$DECISION" | node -e 'let t="";process.stdin.on("data",c=>t+=c);process.stdin.on("end",()=>{const d=JSON.parse(t);process.stdout.write(d.nativeChanged ? "native" : (d.otaCompatible ? "ota" : "skip"));})')
+          echo "$DECISION"
           set-output mode "$MODE"
 
-  build_android:
-    name: Build fresh production APK
-    needs: [classify]
-    if: ${{ github.ref_name == 'main' && needs.classify.outputs.mode == 'native' }}
-    type: build
-    params:
-      platform: android
-      profile: production
-
-  stage_native_apk:
-    name: Verify and stage native production APK
-    needs: [build_android]
-    if: ${{ github.ref_name == 'main' && needs.classify.outputs.mode == 'native' }}
-    environment: production
-    image: sdk-52
-    env:
-      API_URL: https://tavattam-erp-api.paperoffice.workers.dev
-      EXPECTED_COMMIT: ${{ github.sha }}
-    steps:
-      - uses: eas/checkout
-      - uses: eas/download_build
-        id: download_build
-        with:
-          build_id: ${{ needs.build_android.outputs.build_id }}
-          extensions: [apk]
-      - name: Verify APK and stage through the existing release API
-        env:
-          APK_PATH: ${{ steps.download_build.outputs.artifact_path }}
-        run: |
-          set -euo pipefail
-          fail() { echo "ERROR: $1" >&2; exit 1; }
-          [ -n "${APK_PATH:-}" ] || fail "eas/download_build did not provide artifact_path"
-          [ -f "$APK_PATH" ] || fail "downloaded APK path is not a regular file: $APK_PATH"
-          [ -s "$APK_PATH" ] || fail "downloaded APK file is empty: $APK_PATH"
-          [ -n "${EXPECTED_COMMIT:-}" ] || fail "EXPECTED_COMMIT is missing"
-          printf '%s' "$EXPECTED_COMMIT" | grep -Eq '^[0-9a-fA-F]{40}$' || fail "EXPECTED_COMMIT is not a 40-character commit SHA"
-          [ -n "${API_URL:-}" ] || fail "API_URL is missing"
-          [ -n "${EXPECTED_ANDROID_CERT_FINGERPRINT:-}" ] || fail "approved Android certificate SHA-256 value is missing"
-          [ -n "${MOBILE_RELEASE_UPLOAD_SECRET:-}" ] || fail "MOBILE_RELEASE_UPLOAD_SECRET is missing"
-          BUILD_TOOLS_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/build-tools"
-          [ -d "$BUILD_TOOLS_DIR" ] || fail "Android build-tools directory is missing: $BUILD_TOOLS_DIR"
-          AAPT=$(find "$BUILD_TOOLS_DIR" -type f -name aapt 2>/dev/null | sort -V | tail -1 || true)
-          APKSIGNER=$(find "$BUILD_TOOLS_DIR" -type f -name apksigner 2>/dev/null | sort -V | tail -1 || true)
-          [ -n "$AAPT" ] || fail "aapt is missing from the sdk-52 runner"
-          [ -x "$AAPT" ] || fail "aapt is not executable"
-          [ -n "$APKSIGNER" ] || fail "apksigner is missing from the sdk-52 runner"
-          [ -x "$APKSIGNER" ] || fail "apksigner is not executable"
-          BADGING=$("$AAPT" dump badging "$APK_PATH" 2>/dev/null) || fail "aapt could not read the downloaded APK"
-          PACKAGE_ID=$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
-          VERSION_CODE=$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p")
-          VERSION_NAME=$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p")
-          [ "$PACKAGE_ID" = "com.tavattam.erp.tracking" ] || fail "APK package mismatch; expected com.tavattam.erp.tracking"
-          [ -n "$VERSION_CODE" ] || fail "APK versionCode metadata is missing"
-          [ -n "$VERSION_NAME" ] || fail "APK versionName metadata is missing"
-          printf '%s' "$VERSION_CODE" | grep -Eq '^[0-9]+$' || fail "APK versionCode is not numeric"
-          CERT_INFO=$("$APKSIGNER" verify --print-certs "$APK_PATH" 2>/dev/null) || fail "apksigner could not verify the APK"
-          ACTUAL_FINGERPRINT=$(printf '%s\n' "$CERT_INFO" | sed -n "s/.*SHA-256 digest:\s*//p" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
-          EXPECTED_FINGERPRINT=$(printf '%s' "$EXPECTED_ANDROID_CERT_FINGERPRINT" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
-          [ -n "$ACTUAL_FINGERPRINT" ] || fail "APK signing certificate SHA-256 value is missing"
-          [ "$ACTUAL_FINGERPRINT" = "$EXPECTED_FINGERPRINT" ] || fail "APK signing certificate SHA-256 value mismatch"
-          CHECKSUM=$(sha256sum "$APK_PATH" | awk '{print $1}')
-          [ -n "$CHECKSUM" ] || fail "Could not calculate APK SHA-256 checksum"
-          CURRENT_VERSION=$(curl -fsS --max-time 30 "$API_URL/api/mobile/version?platform=android" | node -e 'let t="";process.stdin.on("data",c=>t+=c);process.stdin.on("end",()=>{try{const d=JSON.parse(t);const v=Number(d.latestVersionCode||0);if(!Number.isInteger(v)||v<0)process.exit(1);process.stdout.write(String(v));}catch{process.exit(1);}})') || fail "Production release API version check failed"
-          printf '%s' "$CURRENT_VERSION" | grep -Eq '^[0-9]+$' || fail "Production API returned invalid latestVersionCode"
-          [ "$VERSION_CODE" -gt "$CURRENT_VERSION" ] || fail "APK versionCode $VERSION_CODE is not greater than production versionCode $CURRENT_VERSION"
-          UPLOAD_STATUS=$(curl -sS --max-time 60 -o /tmp/tavattam-apk-upload-response -w '%{http_code}' -X POST \
-            -H "Authorization: Bearer $MOBILE_RELEASE_UPLOAD_SECRET" \
-            -F "apk=@$APK_PATH;type=application/vnd.android.package-archive" \
-            -F "versionCode=$VERSION_CODE" \
-            -F "versionName=$VERSION_NAME" \
-            -F "packageId=$PACKAGE_ID" \
-            -F "certFingerprint=$ACTUAL_FINGERPRINT" \
-            -F "sourceCommit=$EXPECTED_COMMIT" \
-            -F "releaseEnvironment=production" \
-            "$API_URL/api/mobile/release/upload") || fail "Production release API upload request failed"
-          case "$UPLOAD_STATUS" in
-            2[0-9][0-9]) ;;
-            *) fail "Production release API rejected APK (HTTP $UPLOAD_STATUS)" ;;
-          esac
-          echo "APK v${VERSION_CODE} staged; protected approval is still required before publication. Checksum: ${CHECKSUM}"
   publish_ota:
-    name: Publish compatible production OTA
+    name: Publish production OTA
     needs: [classify]
-    if: ${{ github.ref_name == 'main' && needs.classify.outputs.mode == 'ota' }}
+    if: ${{ needs.classify.outputs.mode == 'ota' }}
     type: update
     environment: production
     params:
       platform: android
       channel: production
-      message: "Compatible production mobile update for ${{ github.sha }}"
+      message: "Compatible production OTA update for ${{ github.sha }}"
 
-  advance_mobile_baseline:
-    name: Advance verified mobile baseline
-    needs: [verify_production_deployment, classify, publish_ota, stage_native_apk]
-    if: ${{ always() && github.ref_name == 'main' && needs.verify_production_deployment.result == 'success' && needs.classify.result == 'success' && ((needs.classify.outputs.mode == 'ota' && needs.publish_ota.result == 'success') || (needs.classify.outputs.mode == 'native' && needs.stage_native_apk.result == 'success') || needs.classify.outputs.mode == 'skip') }}
-    environment: production
+  native_change_notice:
+    name: Report APK requirement
+    needs: [classify]
+    if: ${{ needs.classify.outputs.mode == 'native' }}
     steps:
-      - uses: eas/checkout
-      - name: Advance baseline after verified release
-        env:
-          MOBILE_BASELINE_GITHUB_TOKEN: ${{ env.MOBILE_BASELINE_GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: paperooffice-maker/Tavattam_ERP
-          GITHUB_SHA: ${{ github.sha }}
-        run: node scripts/advance-mobile-baseline.mjs
+      - run: echo "Native Expo changes detected. No OTA or APK build was started; a manual compatible Android build is required."

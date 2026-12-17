@@ -203,13 +203,25 @@ export function DashboardScreen({ user, onLogout, versionStatus }: DashboardScre
         : attendancePolicy?.canStartOvertime ? "overtime-start"
           : attendancePolicy?.hasEmployeeProfile && !attendance?.checkInTime ? "check-in" : undefined;
 
-  const beginPunch = () => {
-    if (!punchAction || loading || captureOpen.current || punchPending.current) return;
+  const beginPunch = async () => {
+    if (!punchAction || loading || preparingLocation || captureOpen.current || punchPending.current) return;
     const policy = capturePolicy(punchAction);
     const needsLocation = policy?.checkInLocation === "REQUIRED" || policy?.checkOutLocation === "REQUIRED";
     if (needsLocation && !locationReadiness?.ready) {
-      setAttendanceMessage("Prepare location access before starting this attendance action.");
-      return;
+      setPreparingLocation(true);
+      setAttendanceMessage("Allow location access to verify this attendance action.");
+      try {
+        const next = await prepareLocationPermissions(locationRequirements);
+        setLocationReadiness(next);
+        if (!next.ready) {
+          setAttendanceMessage(next.canOpenSettings
+            ? "Location access is required. Retry permission or open device settings to continue."
+            : "Location access is required before attendance can start.");
+          return;
+        }
+      } finally {
+        setPreparingLocation(false);
+      }
     }
     const isStart = punchAction === "check-in" || punchAction === "overtime-start";
     captureOpen.current = true;
@@ -335,6 +347,7 @@ function LocationReadinessCard({ readiness, preparing, onPrepare, onRefresh, onS
     {readiness.needsBackground && status("Background operation", readiness.backgroundOperation)}
     {readiness.needsBackground && <Text style={styles.readinessHint}>Live tracking starts only after an eligible attendance session and server authorization. Keep the foreground notification visible during tracking.</Text>}
     {!readiness.ready && readiness.precise === "Settings Required" && <Text style={styles.readinessHint}>Precise location is required for this attendance policy. Use Settings to change Android Location permission from Approximate to Precise.</Text>}
+    {!readiness.ready && readiness.needsBackground && readiness.background !== "Ready" && <Text style={styles.readinessHint}>For live tracking, choose “Allow all the time” for location access where Android offers that option, then return to Tavattam and tap Check again.</Text>}
     <View style={styles.readinessActions}>
       {!readiness.ready && <TouchableOpacity accessibilityRole="button" style={styles.prepareBtn} onPress={onPrepare} disabled={preparing}>
         {preparing ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.prepareBtnText}>Enable location</Text>}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
-import { Camera, Check, CircleAlert, CircleCheck, Loader2, RefreshCw } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Camera, Check, CircleAlert, CircleCheck, Loader2, RefreshCw, SwitchCamera } from "lucide-react";
 import { EMPLOYEE_ATTENDANCE_MAX_AGE_MS, type EmployeeAttendanceCaptureRequirements } from "@tavattam/shared";
 import { api } from "../../lib/api";
 import { requestCurrentBrowserGps } from "../../lib/attendanceLocation";
@@ -192,14 +193,16 @@ interface Props extends LocationOptions {
   label: string;
   busy: boolean;
   error: string;
+  onClose?: () => void;
   onSubmit: (photo: File, position?: GeolocationPosition, address?: string) => void;
 }
 
-export function AttendanceSelfieCapture({ action, label, mode, attendanceId, maxAccuracyMeters, busy, error, onSubmit }: Props) {
+export function AttendanceSelfieCapture({ action, label, mode, attendanceId, maxAccuracyMeters, busy, error, onClose, onSubmit }: Props) {
   const location = useAttendanceLocation({ action, mode, attendanceId, maxAccuracyMeters });
   const [photo, setPhoto] = useState<{ file: File; preview: string }>();
   const [cameraState, setCameraState] = useState<"opening" | "ready" | "fallback">("opening");
   const [cameraError, setCameraError] = useState("");
+  const [facingMode, setFacingMode] = useState<"user" | "environment">("user");
   const video = useRef<HTMLVideoElement>(null);
   const takingPhoto = useRef(false);
   const currentPhoto = useRef<string>();
@@ -213,7 +216,7 @@ export function AttendanceSelfieCapture({ action, label, mode, attendanceId, max
       return;
     }
     const start = window.setTimeout(() => {
-      void navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "user" } }, audio: false }).then((media) => {
+      void navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facingMode } }, audio: false }).then((media) => {
         if (closed || !video.current) {
           media.getTracks().forEach((track) => track.stop());
           return;
@@ -227,9 +230,15 @@ export function AttendanceSelfieCapture({ action, label, mode, attendanceId, max
       window.clearTimeout(start);
       stream?.getTracks().forEach((track) => track.stop());
     };
-  }, [photo]);
+  }, [facingMode, photo]);
 
   useEffect(() => () => { if (currentPhoto.current) URL.revokeObjectURL(currentPhoto.current); }, []);
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previousOverflow; };
+  }, []);
 
   const savePhoto = (file: File) => {
     if (currentPhoto.current) URL.revokeObjectURL(currentPhoto.current);
@@ -247,6 +256,10 @@ export function AttendanceSelfieCapture({ action, label, mode, attendanceId, max
     canvas.height = Math.round(source.videoHeight * scale);
     const context = canvas.getContext("2d");
     if (!context) { setCameraError("Could not capture the selfie. Try opening the device camera."); setCameraState("fallback"); return; }
+    if (facingMode === "user") {
+      context.translate(canvas.width, 0);
+      context.scale(-1, 1);
+    }
     context.drawImage(source, 0, 0, canvas.width, canvas.height);
     takingPhoto.current = true;
     canvas.toBlob((blob) => {
@@ -267,35 +280,54 @@ export function AttendanceSelfieCapture({ action, label, mode, attendanceId, max
     if (!busy && photo) location.confirmLocation((position, address) => onSubmit(photo.file, position, address));
   };
 
-  return <div className="space-y-3">
-    {(error || cameraError) && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error || cameraError}</p>}
-    {photo ? <img src={photo.preview} alt="Attendance selfie" className="h-[min(38dvh,19rem)] min-h-36 w-full rounded-xl bg-slate-900 object-contain" />
-      : <div className="relative flex h-[min(38dvh,19rem)] min-h-36 items-center justify-center overflow-hidden rounded-xl bg-slate-900 text-white">
+  const locationStatus = location.check.status === "verified"
+    ? "Location verified"
+    : location.check.message || (location.check.improvingAccuracy !== undefined
+      ? `Getting location · ±${Math.round(location.check.improvingAccuracy)} m`
+      : "Getting your location…");
+
+  const cameraSurface = <div className="fixed inset-0 z-[110] flex h-[100dvh] w-full flex-col overflow-hidden bg-black px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] text-white sm:px-6">
+    <div className="relative flex shrink-0 items-center justify-center pb-3">
+      {onClose && <button type="button" aria-label="Close attendance camera" onClick={onClose} disabled={busy}
+        className="absolute left-0 grid size-10 place-items-center rounded-full text-2xl text-white/85 hover:bg-white/10">×</button>}
+      <h2 className="text-center text-lg font-bold">{photo ? "Review Photo" : label}</h2>
+    </div>
+    {mode !== "OFF" && <div role="status" className={`mx-auto inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ${location.check.status === "verified" ? "bg-emerald-500/20 text-emerald-300" : "bg-white/10 text-white/80"}`}>
+      {location.check.status === "verified" ? <CircleCheck className="size-4" aria-hidden="true" /> : <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+      {locationStatus}
+    </div>}
+    {(error || cameraError) && <p role="alert" className="shrink-0 rounded-lg bg-red-950 px-3 py-2 text-sm text-red-200">{error || cameraError}</p>}
+    {photo ? <img src={photo.preview} alt="Attendance selfie" className="min-h-0 w-full flex-1 object-contain" />
+      : <div className="relative min-h-0 flex-1 overflow-hidden bg-black text-white">
         <video ref={video} autoPlay muted playsInline aria-label="Front camera preview"
-          className="absolute inset-0 h-full w-full -scale-x-100 object-cover"
+          className={`absolute inset-0 h-full w-full object-contain ${facingMode === "user" ? "-scale-x-100" : ""}`}
           onCanPlay={() => setCameraState((state) => state === "fallback" ? state : "ready")}
           onError={() => setCameraState("fallback")} />
-        {cameraState === "ready" ? <div aria-hidden="true" className="pointer-events-none absolute h-3/4 w-[45%] max-w-40 rounded-[50%] border-2 border-dashed border-white/85" />
+        {cameraState === "ready" ? null
           : cameraState === "opening" ? <p role="status" className="z-10 flex items-center gap-2 text-sm"><Loader2 className="size-4 animate-spin" />Opening camera…</p>
             : <label className="z-10 flex cursor-pointer items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm font-semibold text-slate-900 focus-within:ring-2 focus-within:ring-blue-400">
               <Camera className="size-4" aria-hidden="true" /> Open Device Camera
               <input type="file" accept="image/*" capture="user" className="sr-only" onChange={choosePhoto} />
             </label>}
       </div>}
-    {mode !== "OFF" && <AttendanceLocationPanel location={location} busy={busy} />}
-    {photo ? <div className="flex justify-center gap-3">
+    {photo ? <div className="flex w-full shrink-0 justify-between gap-3 pt-3">
       <Button type="button" variant="secondary" disabled={busy} onClick={() => {
         if (currentPhoto.current) URL.revokeObjectURL(currentPhoto.current);
         currentPhoto.current = undefined;
         setPhoto(undefined);
-      }}>Retake</Button>
-      <Button type="button" aria-label={`Confirm ${label}`} disabled={busy || !location.canConfirm} onClick={submit} className="h-10 min-w-12">
-        {busy ? <Loader2 className="size-5 animate-spin" aria-label="Saving attendance" /> : <Check className="size-5" aria-hidden="true" />}
+      }} className="h-11 min-w-32">Retake</Button>
+      <Button type="button" aria-label={`Confirm ${label}`} disabled={busy || !location.canConfirm} onClick={submit} className="h-11 min-w-32 bg-blue-600 hover:bg-blue-500">
+        {busy ? <Loader2 className="size-5 animate-spin" aria-label="Saving attendance" /> : "Use Photo"}
       </Button>
     </div> : cameraState === "ready" && <div className="flex justify-center">
-      <button type="button" aria-label="Capture selfie" onClick={takePhoto} className="grid size-12 place-items-center rounded-full border-2 border-blue-600 p-1">
-        <span className="size-full rounded-full bg-blue-600" />
+      <button type="button" aria-label="Switch camera" onClick={() => setFacingMode((value) => value === "user" ? "environment" : "user")} className="mr-5 grid size-12 place-items-center rounded-full border border-white/40 bg-white/10 text-white">
+        <SwitchCamera className="size-5" aria-hidden="true" />
+      </button>
+      <button type="button" aria-label="Capture selfie" onClick={takePhoto} className="grid size-20 place-items-center rounded-full border-4 border-white bg-white p-1">
+        <span className="size-full rounded-full bg-black" />
       </button>
     </div>}
   </div>;
+
+  return createPortal(cameraSurface, document.body);
 }

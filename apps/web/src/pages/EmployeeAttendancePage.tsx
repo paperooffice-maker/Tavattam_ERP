@@ -1841,26 +1841,31 @@ const handleSaveAll = async () => {
         </div>
       )}
 
-      <Dialog
-        open={Boolean(captureAction)}
-        onClose={() => {
-          if (captureSubmissionPending.current) return;
-          closeCapture();
-          if (requestedCapture) navigate("/my-attendance", { replace: true });
-        }}
-        title={captureAction ? captureLabels[captureAction] : "Attendance"}
-        className={selectedCapture && !selectedCapture.selfie ? "max-w-sm" : undefined}
-      >
-        {captureAction && selectedCapture && (selectedCapture.selfie
-          ? <AttendanceSelfieCapture key={captureAction} action={captureAction} label={captureLabels[captureAction]}
-              mode={selectedCapture.location ?? "OPTIONAL"} attendanceId={captureAttendanceId}
-              maxAccuracyMeters={selfData?.locationConfig?.maxAccuracyMeters}
-              busy={isCheckingIn || isCheckingOut} error={captureError} onSubmit={submitAttendanceCapture} />
-          : <AttendanceLocationCapture key={captureAction} action={captureAction} mode={selectedCapture.location ?? "OPTIONAL"}
-              attendanceId={captureAttendanceId} maxAccuracyMeters={selfData?.locationConfig?.maxAccuracyMeters}
-              busy={isCheckingIn || isCheckingOut} error={captureError}
-              onSubmit={(position, address) => void submitAttendanceCapture(undefined, position, address)} />)}
-      </Dialog>
+      {captureAction && selectedCapture && <div role="dialog" aria-modal="true" aria-label={captureLabels[captureAction]}
+        className="fixed inset-0 z-[100] overflow-y-auto bg-black text-white">
+        <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-[calc(1.25rem+env(safe-area-inset-top))] sm:px-6">
+          <div className="relative flex items-center justify-center border-b border-white/15 pb-4">
+            <button type="button" aria-label="Close attendance capture" disabled={captureSubmissionPending.current}
+              onClick={() => { if (!captureSubmissionPending.current) { closeCapture(); if (requestedCapture) navigate("/my-attendance", { replace: true }); } }}
+              className="absolute left-0 grid size-10 place-items-center rounded-full text-2xl text-white/80 hover:bg-white/10">×</button>
+          </div>
+          <div className="flex flex-1 items-center justify-center py-5">
+            <div className="w-full max-w-2xl">
+              {selectedCapture.selfie
+                ? <AttendanceSelfieCapture key={captureAction} action={captureAction} label={captureLabels[captureAction]}
+                    mode={selectedCapture.location ?? "OPTIONAL"} attendanceId={captureAttendanceId}
+                    maxAccuracyMeters={selfData?.locationConfig?.maxAccuracyMeters}
+                    busy={isCheckingIn || isCheckingOut} error={captureError}
+                    onClose={() => { if (!captureSubmissionPending.current) { closeCapture(); if (requestedCapture) navigate("/my-attendance", { replace: true }); } }}
+                    onSubmit={submitAttendanceCapture} />
+                : <AttendanceLocationCapture key={captureAction} action={captureAction} mode={selectedCapture.location ?? "OPTIONAL"}
+                    attendanceId={captureAttendanceId} maxAccuracyMeters={selfData?.locationConfig?.maxAccuracyMeters}
+                    busy={isCheckingIn || isCheckingOut} error={captureError}
+                    onSubmit={(position, address) => void submitAttendanceCapture(undefined, position, address)} />}
+            </div>
+          </div>
+        </div>
+      </div>}
 
       <Dialog
         open={Boolean(selectedHistoryRecord)}

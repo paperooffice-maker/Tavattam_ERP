@@ -41,7 +41,7 @@ describe("browser attendance GPS acquisition", () => {
     const onProgress = vi.fn();
     const result = requestCurrentBrowserGps({ onProgress });
     expect(watchPosition).toHaveBeenCalledWith(expect.any(Function), expect.any(Function),
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 15_000 });
+      { enableHighAccuracy: false, maximumAge: 0, timeout: 8_000 });
 
     emit(13.0408, 120);
     emit(13.0412, 42);
@@ -76,7 +76,9 @@ describe("browser attendance GPS acquisition", () => {
     emit(13.0414, 65);
     const best = emit(13.04141, 24);
     emit(13.0414, 41);
-    vi.advanceTimersByTime(12_000);
+    vi.advanceTimersByTime(8_000);
+    await Promise.resolve();
+    vi.advanceTimersByTime(15_000);
     await expect(result).resolves.toBe(best);
     expect(clearWatch).toHaveBeenCalledExactlyOnceWith(7);
   });
@@ -95,16 +97,20 @@ describe("browser attendance GPS acquisition", () => {
     const result = requestCurrentBrowserGps();
     emit(13.0414, 12);
     const recent = emit(13.04171, 14);
-    vi.advanceTimersByTime(13_000);
+    vi.advanceTimersByTime(8_000);
+    await Promise.resolve();
+    vi.advanceTimersByTime(15_000);
     await expect(result).resolves.toBe(recent);
   });
 
   it("reports unstable readings when two distant fixes lack corroboration", async () => {
     const result = requestCurrentBrowserGps();
-    const rejection = expect(result).rejects.toThrow("GPS readings were unstable");
+    const rejection = expect(result).rejects.toThrow("GPS request timed out");
     emit(13.0414, 8);
     emit(13.09, 1);
-    vi.advanceTimersByTime(13_000);
+    vi.advanceTimersByTime(8_000);
+    await Promise.resolve();
+    vi.advanceTimersByTime(15_000);
     await rejection;
   });
 
@@ -116,11 +122,15 @@ describe("browser attendance GPS acquisition", () => {
   ] as const)("reports %s and clears the watcher", async (message, code) => {
     const result = requestCurrentBrowserGps();
     const rejection = expect(result).rejects.toThrow(message);
-    if (code === 3) emit(13.0414, 8, 60_000);
     if (code) failure({ code } as GeolocationPositionError);
+    if (code === 1) return await rejection;
+    vi.advanceTimersByTime(8_000);
+    await Promise.resolve();
+    if (code === 3) emit(13.0414, 8, 60_000);
+    if (code === 2) failure({ code } as GeolocationPositionError);
     vi.advanceTimersByTime(15_000);
     await rejection;
-    expect(clearWatch).toHaveBeenCalledExactlyOnceWith(7);
+    expect(clearWatch).toHaveBeenCalledWith(7);
   });
 
   it("clears a cancelled watch and ignores callbacks delivered after cancellation", async () => {

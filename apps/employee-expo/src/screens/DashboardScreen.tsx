@@ -203,13 +203,25 @@ export function DashboardScreen({ user, onLogout, versionStatus }: DashboardScre
         : attendancePolicy?.canStartOvertime ? "overtime-start"
           : attendancePolicy?.hasEmployeeProfile && !attendance?.checkInTime ? "check-in" : undefined;
 
-  const beginPunch = () => {
-    if (!punchAction || loading || captureOpen.current || punchPending.current) return;
+  const beginPunch = async () => {
+    if (!punchAction || loading || preparingLocation || captureOpen.current || punchPending.current) return;
     const policy = capturePolicy(punchAction);
     const needsLocation = policy?.checkInLocation === "REQUIRED" || policy?.checkOutLocation === "REQUIRED";
     if (needsLocation && !locationReadiness?.ready) {
-      setAttendanceMessage("Prepare location access before starting this attendance action.");
-      return;
+      setPreparingLocation(true);
+      setAttendanceMessage("Allow location access to verify this attendance action.");
+      try {
+        const next = await prepareLocationPermissions(locationRequirements);
+        setLocationReadiness(next);
+        if (!next.ready) {
+          setAttendanceMessage(next.canOpenSettings
+            ? "Location access is required. Retry permission or open device settings to continue."
+            : "Location access is required before attendance can start.");
+          return;
+        }
+      } finally {
+        setPreparingLocation(false);
+      }
     }
     const isStart = punchAction === "check-in" || punchAction === "overtime-start";
     captureOpen.current = true;

@@ -17,6 +17,7 @@ export interface AuthValue {
   user: CurrentUser | null;
   plan: PlanInfo | null;
   loading: boolean;
+  loadingError: string | null;
   loginPath: LoginPath;
   hasPlanFeature(feature: PlanFeature): boolean;
   login(identifier: string, password: string, portal?: "ADMIN" | "EMPLOYEE" | "CLIENT"): Promise<void>;
@@ -38,6 +39,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [plan, setPlan] = useState<PlanInfo | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingError, setLoadingError] = useState<string | null>(null);
   const [loginPath, setLoginPath] = useState(initialLoginPath);
   const [clientCapabilities, setClientCapabilities] = useState<AuthValue["clientCapabilities"]>(null);
   const sessionVersion = useRef(0);
@@ -62,6 +64,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const clearSession = useCallback(() => {
     cancelSessionCheck();
     setLoading(false);
+    setLoadingError(null);
     setUser(null);
     setPlan(null);
     setCsrfToken(null);
@@ -76,6 +79,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     setUser((previous) => keepUnchanged(previous, session.user));
     setPlan((previous) => keepUnchanged(previous, session.plan));
     setLoading(false);
+    setLoadingError(null);
   }, []);
   const refresh = useCallback(() => {
     if (signingIn.current) return Promise.resolve();
@@ -90,8 +94,14 @@ export function AuthProvider({ children }: PropsWithChildren) {
           if (!controller.signal.aborted) setClientCapabilities(null);
         });
       })
-      .catch(() => {
-        if (!controller.signal.aborted) clearSession();
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        if (error instanceof ApiClientError && error.status === 401) {
+          clearSession();
+          return;
+        }
+        setLoading(false);
+        setLoadingError("The workspace could not be loaded. Check your connection and try again.");
       })
       .finally(() => {
         if (sessionCheck.current?.controller === controller) sessionCheck.current = null;
@@ -157,6 +167,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     user,
     plan,
     loading,
+    loadingError,
     loginPath,
     hasPlanFeature: (feature: PlanFeature) => {
       return Boolean(plan?.valid && plan.features.includes(feature));
@@ -181,7 +192,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       window.dispatchEvent(new Event("tavattam:browser-tracking-signed-out"));
       clearSession();
     },
-  }), [user, plan, loading, loginPath, clientCapabilities, clearSession, refresh, signIn]);
+  }), [user, plan, loading, loadingError, loginPath, clientCapabilities, clearSession, refresh, signIn]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

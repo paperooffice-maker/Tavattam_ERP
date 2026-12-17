@@ -68,6 +68,7 @@ export function AttendanceCamera({ request, onClose, onConfirm }: Props) {
   const [cameraAllowed, setCameraAllowed] = useState<boolean>();
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState("");
+  const [facing, setFacing] = useState<"front" | "back">("front");
   const [photo, setPhoto] = useState<AttendanceSelfie | null>(null);
   const [isCapturing, setIsCapturing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -258,8 +259,8 @@ export function AttendanceCamera({ request, onClose, onConfirm }: Props) {
         <View style={styles.body}>
           <View style={styles.header}>
             <View>
-              <Text style={styles.context}>My Attendance</Text>
-              <Text accessibilityRole="header" style={styles.title}>{attendancePunchLabel[request.action]}</Text>
+              <Text style={styles.context}>{photo ? "Review photo" : "My Attendance"}</Text>
+              <Text accessibilityRole="header" style={styles.title}>{photo ? "Confirm attendance" : attendancePunchLabel[request.action]}</Text>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="Close camera" disabled={isSubmitting} onPress={close}
               style={[styles.close, isSubmitting && styles.disabled]}>
@@ -268,15 +269,21 @@ export function AttendanceCamera({ request, onClose, onConfirm }: Props) {
           </View>
 
           {request.selfie && <View style={styles.preview}>
-            {photo ? <Image accessibilityLabel="Captured selfie" source={{ uri: photo.uri }} resizeMode="cover" style={styles.fill} />
+            {photo ? <Image accessibilityLabel="Captured selfie" source={{ uri: photo.uri }} resizeMode="contain" style={styles.fill} />
               : cameraAllowed && !cameraError ? <>
-                <CameraView ref={camera} style={styles.fill} facing="front" mode="picture"
+                <CameraView ref={camera} style={styles.fill} facing={facing} mode="picture"
                   onCameraReady={() => setCameraReady(true)}
                   onMountError={() => { setCameraReady(false); setCameraError("The front camera could not be opened."); }} />
                 <View pointerEvents="none" style={styles.guideLayer}>
                   <View style={styles.guide} />
                   <Text style={styles.guideText}>Position your face inside the guide</Text>
                 </View>
+                <Pressable accessibilityRole="button" accessibilityLabel="Switch camera" onPress={() => {
+                  setCameraReady(false);
+                  setFacing((value) => value === "front" ? "back" : "front");
+                }} style={styles.flipButton}>
+                  <Text style={styles.flipText}>↻</Text>
+                </Pressable>
               </> : <View style={styles.previewMessage}>
                 {cameraError ? <>
                   <Text style={styles.cameraMessage}>{cameraError}</Text>
@@ -317,7 +324,7 @@ export function AttendanceCamera({ request, onClose, onConfirm }: Props) {
                 accessibilityState={{ disabled: !canConfirm || isSubmitting, busy: isSubmitting }}
                 disabled={!canConfirm || isSubmitting} onPress={() => void confirm()}
                 style={[styles.confirm, !canConfirm && styles.disabled]}>
-                {isSubmitting ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.confirmText}>✓</Text>}
+                {isSubmitting ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.confirmText}>{photo ? "Use Photo" : "Confirm"}</Text>}
               </Pressable>
             </> : <Pressable accessibilityRole="button" accessibilityLabel="Capture selfie" disabled={!cameraReady || isCapturing}
               onPress={() => void capture()} style={[styles.shutter, (!cameraReady || isCapturing) && styles.disabled]}>
@@ -339,11 +346,13 @@ const styles = StyleSheet.create({
   title: { color: "#17243B", fontSize: 24, fontWeight: "700", marginTop: 2 },
   close: { width: 44, height: 44, borderRadius: 22, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#E2E8F0" },
   closeText: { color: "#17243B", fontSize: 28, lineHeight: 32 },
-  preview: { flex: 1, minHeight: 180, overflow: "hidden", borderRadius: 18, backgroundColor: "#17243B" },
+  preview: { width: "100%", aspectRatio: 3 / 4, maxHeight: 480, minHeight: 180, alignSelf: "center", overflow: "hidden", borderRadius: 18, backgroundColor: "#17243B" },
   fill: { ...StyleSheet.absoluteFillObject, width: "100%", height: "100%" },
   guideLayer: { ...StyleSheet.absoluteFillObject, justifyContent: "center", alignItems: "center", gap: 10 },
   guide: { width: "57%", height: "60%", borderRadius: 130, borderColor: "#FFFFFF", borderWidth: 2, borderStyle: "dashed" },
   guideText: { color: "#FFFFFF", backgroundColor: "#17243BCC", borderRadius: 10, paddingVertical: 5, paddingHorizontal: 9, fontSize: 12 },
+  flipButton: { position: "absolute", top: 14, right: 14, width: 44, height: 44, borderRadius: 22, backgroundColor: "#17243BCC", alignItems: "center", justifyContent: "center" },
+  flipText: { color: "#FFFFFF", fontSize: 25, lineHeight: 28 },
   previewMessage: { flex: 1, padding: 18, alignItems: "center", justifyContent: "center", gap: 12 },
   cameraMessage: { color: "#FFFFFF", textAlign: "center" },
   cameraLink: { color: "#C9DBFF", fontWeight: "700", padding: 5 },
@@ -361,8 +370,8 @@ const styles = StyleSheet.create({
   actions: { minHeight: 70, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 16 },
   shutter: { width: 66, height: 66, borderRadius: 33, borderWidth: 2, borderColor: "#0052FF", backgroundColor: "#FFFFFF", justifyContent: "center", alignItems: "center" },
   shutterCenter: { width: 50, height: 50, borderRadius: 25, backgroundColor: "#0052FF" },
-  confirm: { width: 58, height: 58, borderRadius: 29, backgroundColor: "#0052FF", alignItems: "center", justifyContent: "center" },
-  confirmText: { color: "#FFFFFF", fontSize: 27, fontWeight: "700" },
+  confirm: { minWidth: 124, minHeight: 48, paddingHorizontal: 18, borderRadius: 24, backgroundColor: "#0052FF", alignItems: "center", justifyContent: "center" },
+  confirmText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
   retake: { minHeight: 44, minWidth: 92, borderRadius: 24, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#C8D9F2", alignItems: "center", justifyContent: "center" },
   retakeText: { color: "#0052CC", fontSize: 14, fontWeight: "700" },
   disabled: { opacity: 0.42 },

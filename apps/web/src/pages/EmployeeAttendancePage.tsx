@@ -1842,13 +1842,12 @@ const handleSaveAll = async () => {
       )}
 
       {captureAction && selectedCapture && <div role="dialog" aria-modal="true" aria-label={captureLabels[captureAction]}
-        className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/95 text-white">
-        <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-4 py-5 sm:px-6">
-          <div className="flex items-center justify-between gap-4 border-b border-white/15 pb-4">
-            <h2 className="text-lg font-bold">{captureLabels[captureAction]}</h2>
+        className="fixed inset-0 z-[100] overflow-y-auto bg-black text-white">
+        <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-[calc(1.25rem+env(safe-area-inset-top))] sm:px-6">
+          <div className="relative flex items-center justify-center border-b border-white/15 pb-4">
             <button type="button" aria-label="Close attendance capture" disabled={captureSubmissionPending.current}
               onClick={() => { if (!captureSubmissionPending.current) { closeCapture(); if (requestedCapture) navigate("/my-attendance", { replace: true }); } }}
-              className="grid size-10 place-items-center rounded-full text-2xl text-white/80 hover:bg-white/10">×</button>
+              className="absolute left-0 grid size-10 place-items-center rounded-full text-2xl text-white/80 hover:bg-white/10">×</button>
           </div>
           <div className="flex flex-1 items-center justify-center py-5">
             <div className="w-full max-w-2xl">

@@ -27,3 +27,4 @@ backups/*.bundle
 *.tsbuildinfo
 *.log
 .DS_Store
+apps/web/.cloudflare-build-attestation.json

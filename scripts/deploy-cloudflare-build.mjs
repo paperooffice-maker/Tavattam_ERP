@@ -1,6 +1,10 @@
 import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { validateDeploymentRequest } from "./deployment-guards.mjs";
+
+const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
 const [component, environment] = process.argv.slice(2);
 const targets = {
@@ -16,7 +20,7 @@ function fail(message) {
 }
 
 function sourceCommit() {
-  const result = spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" });
+  const result = spawnSync("git", ["rev-parse", "HEAD"], { cwd: repoRoot, encoding: "utf8" });
   const value = result.status === 0 ? result.stdout.trim() : "";
   if (/^[0-9a-f]{7,64}$/i.test(value)) return value;
   if (/^[0-9a-f]{7,64}$/i.test(process.env.GITHUB_SHA ?? "")) return process.env.GITHUB_SHA;
@@ -33,9 +37,23 @@ try {
   fail(error instanceof Error ? error.message : String(error));
 }
 
+const commit = sourceCommit();
 if (component === "web") {
-  if (process.env.REQUIRE_GOOGLE_MAPS_API_KEY !== "true") fail("REQUIRE_GOOGLE_MAPS_API_KEY must be true for frontend builds");
-  if (!process.env.VITE_GOOGLE_MAPS_API_KEY?.trim()) fail("VITE_GOOGLE_MAPS_API_KEY is required for frontend builds");
+  const hasBuildVariables = process.env.REQUIRE_GOOGLE_MAPS_API_KEY === "true" &&
+    Boolean(process.env.VITE_GOOGLE_MAPS_API_KEY?.trim());
+  const attestationPath = resolve(repoRoot, "apps", "web", ".cloudflare-build-attestation.json");
+  let attestedBuild = false;
+  if (existsSync(attestationPath)) {
+    try {
+      const attestation = JSON.parse(readFileSync(attestationPath, "utf8"));
+      attestedBuild = attestation.version === 1 && attestation.mapsConfigured === true && attestation.sourceCommit === commit;
+    } catch {
+      attestedBuild = false;
+    }
+  }
+  if (!hasBuildVariables && !attestedBuild) {
+    fail("frontend build is missing Google Maps configuration; require REQUIRE_GOOGLE_MAPS_API_KEY=true and VITE_GOOGLE_MAPS_API_KEY during build");
+  }
 }
 
 const verify = spawnSync(process.execPath, [
@@ -58,6 +76,6 @@ if (component === "web") {
 }
 const deployment = spawnSync(process.execPath, [
   wrangler, "deploy", "--config", target.config, "--env", environment,
-  "--var", `DEPLOYED_COMMIT:${sourceCommit()}`,
+  "--var", `DEPLOYED_COMMIT:${commit}`,
 ], { stdio: "inherit", env: deploymentEnv });
 process.exit(deployment.status ?? 1);

@@ -57,6 +57,7 @@ import { z, ZodError } from "zod";
 // Test
 const app = new Hono<AppBindings>();
 export { ErpResetWorkflow };
+export { MaintenanceGate } from "./services/maintenance-gate.service";
 app.use("*", secureHeaders());
 app.use("*", async (context, next) =>
   cors({

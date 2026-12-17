@@ -15,7 +15,7 @@ The Drizzle journal is historical metadata for generation and is not a replaceme
 
 ## Release order
 
-`release-orchestrator.mjs` validates the branch-to-resource mapping, reads the D1 ledger, creates a private pre-migration D1/R2 backup when migrations are pending, applies only pending migrations, verifies the ledger and foreign-key integrity, deploys the API Worker, checks `/api/health`, deploys the frontend Worker, and checks the frontend URL.
+`release-orchestrator.mjs` validates the branch-to-resource mapping, reads the D1 ledger, applies only pending migrations, verifies the ledger and foreign-key integrity, deploys the API Worker, checks `/api/health`, deploys the frontend Worker, and checks the frontend URL.
 
 Production execution requires both:
 
@@ -25,10 +25,8 @@ Production execution requires both:
 
 Direct calls to `deploy-cloudflare-build.mjs` are blocked unless the orchestrator has supplied `RELEASE_DATABASE_VERIFIED=true`.
 
-## Backups and R2 recovery
+## Cloudflare recovery
 
-The release backup uses Cloudflare's remote D1 export, stores the export, SHA-256 checksum and manifest in the environment-specific private backup bucket, and copies every referenced R2 attachment identified from the export into the release attachment prefix. The manifest records the source bucket, database identity, migration ledger preservation, attachment references and recovery instructions.
-
-The backup command fails before migration if the D1 export, upload, attachment copy or verification fails. It never restores automatically and never overwrites production.
-
-Development and production use different D1 IDs, document buckets and backup buckets.
+Application-level backup and restore are not part of deployment. Cloudflare-managed
+D1, R2 and Worker recovery remain outside the application and existing historical
+backup buckets are preserved without application bindings.

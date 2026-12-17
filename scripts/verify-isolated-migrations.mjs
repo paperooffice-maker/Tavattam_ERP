@@ -42,10 +42,8 @@ const requiredNames = [
   "employee_salary_date_ownership",
   "employee_salary_frozen_days",
   "employee_salary_daily_allocations",
-  "erp_restore_jobs",
   "erp_reset_jobs",
   "erp_plan_change_jobs",
-  "system_backups",
 ];
 const placeholders = requiredNames.map((name) => `'${name}'`).join(", ");
 const requiredTables = db.prepare(`

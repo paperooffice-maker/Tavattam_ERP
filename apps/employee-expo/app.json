@@ -17,7 +17,7 @@
     },
     "updates": {
       "url": "https://u.expo.dev/e5919f27-a970-4f0d-9f09-616d4b57e974",
-      "checkAutomatically": "NEVER"
+      "checkAutomatically": "ALWAYS"
     },
     "ios": {
       "supportsTablet": false,

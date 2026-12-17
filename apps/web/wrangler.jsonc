@@ -3,6 +3,7 @@
   // Top-level settings are for LOCAL development only (wrangler dev --local).
   // Deployments must always use --env dev (testing) or --env production.
   "name": "g2c-construction-local",
+  "account_id": "86e8f3461770ae3ead1208da169dfec8",
   "main": "src/worker.ts",
   "compatibility_date": "2026-10-01",
   "workers_dev": true,

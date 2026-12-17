@@ -90,21 +90,6 @@ it("keeps the Activity Log private, read-only, filtered and redacted while reusi
   expect((await call("/api/admin/plan-management/preview","POST",{currentPlan:"BUSINESS",requestedPlan:"STANDARD"})).status).toBe(200);
   expect((await call("/api/expense-types","POST",{name:"Phase 7 audit test"})).status).toBe(201);
   expect((await call("/api/expense-types","POST",{name:""})).status).toBe(422);
-  expect((await call("/api/admin/backups/settings","PUT",{enabled:false,frequency:"WEEKLY",time:"03:00",timeZone:"Asia/Kolkata",retentionDays:30})).status).toBe(200);
-  const started = await call("/api/admin/backups","POST",{type:"MANUAL"});
-  expect(started.status, await started.clone().text()).toBe(202);
-  const {id:backupId} = await started.json() as {id:string};
-  let phase = "IN_PROGRESS";
-  for (let step=0;step<200 && phase==="IN_PROGRESS";step++) {
-    const progress = await call("/api/admin/backups/"+backupId+"/advance","POST");
-    expect([200,202],await progress.clone().text()).toContain(progress.status);
-    phase = (await progress.json() as {status:string}).status;
-  }
-  expect(phase).toBe("VERIFIED");
-  const download = await call("/api/admin/backups/"+backupId+"/download");
-  expect(download.status,download.ok ? "" : await download.clone().text()).toBe(200);
-  await download.arrayBuffer();
-
   const detail = await call(path+"/legacy");
   expect(detail.headers.get("Cache-Control")).toBe("private, no-store");
   expect(detail.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
@@ -121,12 +106,11 @@ it("keeps the Activity Log private, read-only, filtered and redacted while reusi
   expect(auth).toMatchObject({totals:{total:2,successful:0,failed:2}});
   const rows = await db.prepare("SELECT action,target_id,context_json FROM security_audit_logs WHERE actor_id='super'").all();
   const actions = rows.results.map(row => row.action);
-  for (const action of ["PLAN_CHANGE_PREVIEW","ERP_BACKUP_REQUESTED","ERP_BACKUP_VERIFIED","ERP_BACKUP_SETTINGS_UPDATED","POST_EXPENSE_TYPES"]) {
+  for (const action of ["PLAN_CHANGE_PREVIEW","POST_EXPENSE_TYPES"]) {
     const count = action==="POST_EXPENSE_TYPES" ? 2 : 1;
     expect(actions.filter(item => item===action),JSON.stringify(actions)).toHaveLength(count);
   }
-  expect(actions.filter(action => String(action).includes("DOWNLOAD")).sort())
-    .toEqual(["ERP_BACKUP_DOWNLOAD_COMPLETE","ERP_BACKUP_DOWNLOAD_STARTED"]);
+  expect(actions.some(action => String(action).includes("BACKUP"))).toBe(false);
   expect(actions).not.toContain("SENSITIVE_EXPORT");
   expect(actions).not.toContain("POST_ADMIN_PLAN_MANAGEMENT_PREVIEW");
   expect(JSON.stringify(rows.results.filter(row => row.action!=="USER_ROLE_CHANGED"))).not.toContain(password);

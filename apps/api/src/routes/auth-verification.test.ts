@@ -2485,14 +2485,15 @@ describe("Phase 12: Authentication & Authorization Verification", () => {
     for (const role of ["ADMIN", "SUPER_ADMIN"]) {
       expect((await request(admin, "/admin/users", "POST", { fullName: "Elevated", email: "elevated@example.test", role, password })).status).toBe(403);
     }
-    for (const path of ["/admin/backups", "/admin/backups/restore/active", "/admin/backups/placeholder/download", "/admin/reset-data/active"]) {
-      expect((await request(admin, path)).status, path).toBe(403);
+    for (const path of ["/admin/backups", "/admin/backups/restore/active", "/admin/backups/placeholder/download"]) {
+      expect((await request(admin, path)).status, path).toBe(404);
     }
-    expect((await request(admin, "/admin/backups/restore/start", "POST", {})).status).toBe(403);
+    expect((await request(admin, "/admin/backups/restore/start", "POST", {})).status).toBe(404);
+    expect((await request(admin, "/admin/reset-data/active")).status).toBe(403);
     expect((await request(admin, "/admin/reset-data", "POST", {})).status).toBe(403);
     expect((await request(admin, "/admin/sidebar-order", "PUT", {})).status).toBe(403);
     expect((await request(owner, "/admin/reset-data/active")).status).toBe(200);
-    expect((await request(owner, "/admin/backups")).status).toBe(200);
+    expect((await request(owner, "/admin/backups")).status).toBe(404);
     expect((await request(owner, "/admin/users?scope=admins")).status).toBe(200);
     expect((await request(owner, "/admin/users/owner/login-history")).status).toBe(200);
     expect((await request(owner, "/admin/users", "POST", { fullName: "New Admin", email: "new-admin@example.test", role: "ADMIN", password, salaryPaise: 1200000 })).status).toBe(201);
@@ -2512,49 +2513,6 @@ describe("Phase 12: Authentication & Authorization Verification", () => {
       const blocked = await request(actor, "/money-management/summary");
       expect((await blocked.json() as any).error.code).toBe("PLAN_FEATURE_UNAVAILABLE");
     }
-  });
-
-  it("restricts quick demo login to the testing allowlist and preserves normal session permissions", async () => {
-    const env = createTestEnv() as any;
-    env.DEPLOY_ENVIRONMENT = "testing";
-    env.DEMO_QUICK_LOGIN_ENABLED = "true";
-    env.DEMO_QUICK_LOGIN_USER_IDS = "demo-owner,demo-employee";
-    const passwordHash = await hashPassword("unused-demo-password");
-    await env.DB.prepare(`INSERT INTO users (id,email,password_hash,role,display_name,must_change_password,is_active)
-      VALUES ('demo-owner','owner@demo.test',?,'OWNER','Demo Owner',0,1),
-             ('demo-employee','employee@demo.test',?,'EMPLOYEE','Demo Employee',0,1),
-             ('disabled-demo','disabled@demo.test',?,'CLIENT','Disabled Demo',0,0)`).bind(passwordHash, passwordHash, passwordHash).run();
-    await env.DB.prepare(`INSERT INTO employees (id,user_id,employee_code,full_name,email,contact_number,designation,joining_date,employment_status)
-      VALUES ('demo-employee-row','demo-employee','DEMO-EMP','Demo Employee','employee@demo.test','9000000000','Site Engineer','2026-01-01','ACTIVE'),
-             ('disabled-employee-row','disabled-demo','DEMO-DIS','Disabled Demo','disabled@demo.test','9000000001','Client','2026-01-01','INACTIVE')`).run();
-
-    const outsideDemo = await app.request("http://localhost/api/auth/demo/users?role=OWNER", {}, env);
-    expect(outsideDemo.status).toBe(200);
-    const ownerUsers = await outsideDemo.json() as any;
-    expect(ownerUsers.users).toEqual([{ id: "demo-owner", displayName: "Demo Owner", role: "OWNER", designation: null, department: null }]);
-    const disabledUsers = await (await app.request("http://localhost/api/auth/demo/users?role=CLIENT", {}, env)).json() as any;
-    expect(disabledUsers.users).toEqual([]);
-
-    const ownerLogin = await app.request("http://localhost/api/auth/demo/login", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userId: "demo-owner", role: "OWNER" }),
-    }, env);
-    expect(ownerLogin.status).toBe(200);
-    const ownerCookie = parseCookie(ownerLogin.headers.get("Set-Cookie"));
-    const ownerBody = await ownerLogin.json() as any;
-    expect(ownerBody.user.role).toBe("OWNER");
-
-    const employeeLogin = await app.request("http://localhost/api/auth/demo/login", {
-      method: "POST", headers: { "Content-Type": "application/json", Cookie: `tavattam_session=${ownerCookie}` },
-      body: JSON.stringify({ userId: "demo-employee", role: "EMPLOYEE" }),
-    }, env);
-    expect(employeeLogin.status).toBe(200);
-    expect((await app.request("http://localhost/api/auth/me", { headers: { Cookie: `tavattam_session=${ownerCookie}` } }, env)).status).toBe(401);
-    expect((await app.request("http://localhost/api/auth/me", { headers: { Cookie: employeeLogin.headers.get("Set-Cookie")?.split(";")[0] ?? "" } }, env)).status).toBe(200);
-
-    const productionEnv = { ...env, DEPLOY_ENVIRONMENT: "production" };
-    expect((await app.request("http://localhost/api/auth/demo/users?role=OWNER", {}, productionEnv)).status).toBe(404);
-    expect((await app.request("http://localhost/api/auth/demo/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: "demo-owner", role: "OWNER" }) }, productionEnv)).status).toBe(404);
   });
 
   it("Super Admin email update synchronizes login credentials, revokes other sessions, and rejects invalid/duplicate/unauthorized updates", async () => {

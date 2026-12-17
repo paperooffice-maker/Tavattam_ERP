@@ -62,9 +62,9 @@ export const auditSuperAdminRequests = createMiddleware<AppBindings>(async (cont
     (path.startsWith("/api/payroll/") && context.req.query("format") === "csv"));
   if (!mutation && !sensitiveRead) return;
   if (mutation && progressRoute.test(path)) return;
-  if (!failure && (/^\/api\/admin\/backups\/[^/]+\/delete$/.test(path) ||
-      ["/api/admin/reset-data","/api/admin/backups/restore/start","/api/admin/plan-management/activate"].includes(path.replace(/\/$/,"")) ||
-      /^\/api\/admin\/(?:backups\/restore|plan-management)\/[^/]+\/cancel$/.test(path) ||
+  if (!failure && (
+      ["/api/admin/reset-data","/api/admin/plan-management/activate"].includes(path.replace(/\/$/,"")) ||
+      /^\/api\/admin\/plan-management\/[^/]+\/cancel$/.test(path) ||
       route === "/api/admin/projects/:projectId/clients/:clientId/permissions" ||
       route.endsWith("/permissions/impact"))) return;
   if (!failure && status >= 300) return;
@@ -80,7 +80,7 @@ export const auditSuperAdminRequests = createMiddleware<AppBindings>(async (cont
       ? route.split("/").filter(Boolean).slice(1).filter(part => !part.startsWith(":"))
       : [];
     const [section, module] = scope;
-    const businessArea = section==="admin" ? module==="backups" && scope.includes("restore") ? "backup_restore" : module : section;
+    const businessArea = section==="admin" ? module : section;
     const operation = scope.join("_").toUpperCase().replaceAll("-","_");
     const targetId = body?.recordId ?? Object.values(context.req.param()).find((value): value is string => typeof value === "string" && opaqueId.test(value));
     await writeSecurityAudit(context,{

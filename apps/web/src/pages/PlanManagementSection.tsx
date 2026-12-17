@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Check, ChevronRight, Minus } from "lucide-react";
-import { formatCurrencyInr, type PlanFeature, type PlanType, type BackupProgress } from "@tavattam/shared";
+import { formatCurrencyInr, type PlanFeature, type PlanType } from "@tavattam/shared";
 import { useAuth } from "../auth";
 import { Button, Dialog, ErrorNotice, Input } from "../components/ui";
 import { api } from "../lib/api";
@@ -67,10 +67,9 @@ const dependencyLabels: Record<string, [string, string]> = {
 };
 
 type PlanChange = {
-  id: string; phase: "BACKUP" | "DRAINING" | "COMPLETE" | "FAILED" | "CANCELLED";
-  previousPlan: PlanType; requestedPlan: PlanType; backupId: string;
+  id: string; phase: "DRAINING" | "COMPLETE" | "FAILED" | "CANCELLED";
+  previousPlan: PlanType; requestedPlan: PlanType;
   effectiveAt: string | null; businessDate: string | null; failure: string | null;
-  backupProgress?: BackupProgress;
 };
 type PlanCatalog = {
   configured: boolean;
@@ -124,7 +123,7 @@ export function PlanManagementSection() {
   const phase = change?.phase;
 
   useEffect(() => {
-    if (!running || !changeId || (phase !== "BACKUP" && phase !== "DRAINING")) return;
+    if (!running || !changeId || phase !== "DRAINING") return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       void api<PlanChange>(`${planPath}/${changeId}/advance`,{method:"POST",signal:controller.signal}).then(next => {
@@ -168,7 +167,7 @@ export function PlanManagementSection() {
       });
       setChange(result);
       setPreview(undefined);
-      setRunning(result.phase === "BACKUP" || result.phase === "DRAINING");
+      setRunning(result.phase === "DRAINING");
     } catch (failure) {
       setChangeError(failure instanceof Error ? failure.message : "Could not start the plan change.");
     } finally {
@@ -234,14 +233,11 @@ export function PlanManagementSection() {
     {change && change.phase !== "COMPLETE" && <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
       <p className="font-semibold">{planLabels[change.previousPlan]} → {planLabels[change.requestedPlan]}</p>
       <p className="text-xs text-slate-600">{change.failure ?? (
-        change.phase === "BACKUP" ? "Creating and verifying a private recovery backup."
-          : change.phase === "DRAINING" ? "Rechecking dependencies and waiting for active requests to finish."
-            : "Plan change cancelled."
+        change.phase === "DRAINING" ? "Rechecking dependencies before applying the plan change."
+          : "Plan change cancelled."
       )}</p>
-      {change.backupProgress && change.backupProgress.total > 0 && <progress aria-label="Recovery backup progress"
-        value={change.backupProgress.completed} max={change.backupProgress.total} className="w-full" />}
       {changeError && <ErrorNotice message={changeError} />}
-      {(change.phase === "BACKUP" || change.phase === "DRAINING") && <div className="flex flex-wrap gap-2">
+      {change.phase === "DRAINING" && <div className="flex flex-wrap gap-2">
         {!running && <Button type="button" onClick={() => { setChangeError(""); setRunning(true); }} disabled={busy}>Resume</Button>}
         <Button type="button" variant="secondary" onClick={() => void cancelChange()} disabled={busy}>Cancel change</Button>
       </div>}
@@ -265,7 +261,7 @@ export function PlanManagementSection() {
           {catalog.developmentAttendanceMode && <p>Development attendance override · {catalog.developmentAttendanceMode}</p>}
         </div>
         <Button type="button" variant="primary" onClick={() => void reviewPlan()}
-          disabled={busy || phase === "BACKUP" || phase === "DRAINING" || !catalog.activePlan || !selected || selected === catalog.activePlan} className="gap-1.5">
+          disabled={busy || phase === "DRAINING" || !catalog.activePlan || !selected || selected === catalog.activePlan} className="gap-1.5">
           {busy ? "Reviewing…" : "Review Plan Change"} <ChevronRight size={15} aria-hidden="true" />
         </Button>
       </div>
@@ -326,7 +322,7 @@ export function PlanManagementSection() {
           </ul> : <p className="mt-1 text-xs text-slate-600">No open dependencies were found in this preview.</p>}
         </div>
         <p role="status" className="rounded-lg bg-blue-50 p-3 text-xs text-slate-700">
-          Business date {preview.businessDate} (IST). {preview.activationAllowed ? "Activation follows a verified backup and a fresh compatibility check."
+          Business date {preview.businessDate} (IST). {preview.activationAllowed ? "Activation follows a fresh compatibility check."
             : preview.blockers.length ? "Resolve the blockers in the current plan before proceeding." : "Apply migration 0114 to activate plans."}
         </p>
         {changeError && <ErrorNotice message={changeError} />}
@@ -349,7 +345,7 @@ export function PlanManagementSection() {
           </Button>
           {preview.activationAllowed && <Button form={confirmationFormId} type="submit" variant="primary"
             disabled={busy || !password || !reason.trim() || confirmation !== "CHANGE PLAN"}>
-            Create Backup and Change Plan
+            Confirm and Change Plan
           </Button>}
         </div>
       </div>}

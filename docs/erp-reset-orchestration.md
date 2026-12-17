@@ -5,8 +5,8 @@ Safe Reset Data now runs through a Cloudflare Workflow named per environment:
 | Environment | Workflow | Binding | Worker |
 | --- | --- | --- | --- |
 | Local | `g2c-erp-reset-local` | `ERP_RESET_WORKFLOW` | `g2c-construction-api-local` |
-| Dev | `tavattam-erp-reset-dev` | `ERP_RESET_WORKFLOW` | `tavattam-erp-api-dev` |
-| Production | `tavattam-erp-reset-production` | `ERP_RESET_WORKFLOW` | `tavattam-erp-api` |
+| Dev | `tavattam-erp-reset-dev` | `ERP_RESET_WORKFLOW` | `tavattam-api-dev` |
+| Production | `tavattam-erp-reset-production` | `ERP_RESET_WORKFLOW` | `tavattam-api` |
 
 The Workflow receives only the reset job ID. It invokes the existing
 checkpoint runner one bounded step at a time. The authoritative state remains
@@ -33,8 +33,8 @@ Deploy the API Worker with the matching environment block in
 definition as part of the Worker deployment; no D1 migration is required.
 The existing environment-specific D1 database, documents R2 bucket, Durable
 Object, and runtime secrets remain the only application resources used by the
-reset. The separate Backup & Recovery feature continues to use its existing
-backup R2 bucket and services unchanged.
+reset. Historical backup buckets and objects are intentionally preserved but
+are no longer application bindings or reset targets.
 
 Do not reuse a Workflow name between Dev and Production. Do not point either
 environment's Workflow binding at the other environment's Worker or storage.

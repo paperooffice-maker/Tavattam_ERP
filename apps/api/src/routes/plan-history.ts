@@ -7,7 +7,7 @@ import { settleUnifiedSalary } from "../services/unified-salary-settlement.servi
 import { ApiError, parseJson } from "../lib/http";
 import { isAdministrativeRole } from "../lib/permissions";
 import { readIssuedBusinessPayslips, withCurrentPayslipSettlement } from "../services/business-payroll.service";
-import { hasPlanChangeSchema } from "../services/erp-maintenance.service";
+import { hasPlanChangeSchema } from "../services/system-integrity.service";
 import { getActivePlan } from "../services/plan-validator.service";
 import type { AppBindings } from "../types";
 

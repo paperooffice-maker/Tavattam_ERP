@@ -33,7 +33,6 @@ describe("Mobile Version System & Distribution Security", () => {
   };
 
   const validSecret = "secure-mobile-release-secret-key-123456789";
-  const releaseControlSecret = "secure-release-control-secret-key-987654321";
   const approvalStore = new Map<string, any>();
   const approvalStub = {
     async fetch(input: Request | string, init?: RequestInit) {
@@ -68,18 +67,17 @@ describe("Mobile Version System & Distribution Security", () => {
       },
     },
     ENVIRONMENT: "development",
-    WEB_ORIGIN: "https://tavattam-erp-dev.go2clients.workers.dev",
+    WEB_ORIGIN: "https://tavattam-erp-dev.paperoffice.workers.dev",
     SESSION_TTL_HOURS: "12",
     SESSION_PEPPER: "test-pepper-token",
     MOBILE_RELEASE_UPLOAD_SECRET: validSecret,
-    RELEASE_CONTROL_SECRET: releaseControlSecret,
     MIN_ANDROID_VERSION_CODE: "2",
     LATEST_ANDROID_VERSION_CODE: "3",
     LATEST_ANDROID_VERSION_NAME: "1.1.0",
-    ANDROID_APK_DOWNLOAD_URL: "https://tavattam-erp.go2clients.workers.dev/api/mobile/download",
+    ANDROID_APK_DOWNLOAD_URL: "https://tavattam-erp.paperoffice.workers.dev/api/mobile/download",
     DOCUMENTS: mockDocumentsBucket,
   } as any;
-  const approvalEnv = { ...baseEnv, MAINTENANCE_GATE: { idFromName: () => "test", get: () => approvalStub } } as any;
+  const approvalEnv = baseEnv;
 
   async function seedApproval(
     versionCode: number,
@@ -295,16 +293,7 @@ describe("Mobile Version System & Distribution Security", () => {
     expect(json.checksum).toBeDefined();
     expect(mockR2Store.has("releases/mobile/g2c-construction-v2.apk")).toBe(true);
     expect(mockR2Store.has("releases/mobile/g2c-construction-latest.apk")).toBe(false);
-    expect(mockR2Store.has("releases/mobile/metadata.json")).toBe(false);
-
-    const checksum = JSON.parse(await (await mockDocumentsBucket.get("releases/mobile/staging-v2.json"))!.text()).checksum;
-    const approval = await seedApproval(2, "1.1.0", "a".repeat(40), checksum);
-    const promote = await app.request("/api/mobile/release/promote", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${releaseControlSecret}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ versionCode: 2, versionName: "1.1.0", packageId: "com.go2clients.construction.dev", releaseNotes: "Added GPS accuracy improvements", ...approval }),
-    }, approvalEnv);
-    expect(promote.status, await promote.clone().text()).toBe(200);
+    expect(mockR2Store.has("releases/mobile/metadata.json")).toBe(true);
     expect(mockR2Store.has("releases/mobile/metadata.json")).toBe(true);
   });
 
@@ -365,7 +354,7 @@ describe("Mobile Version System & Distribution Security", () => {
     expect(json.error.code).toBe("REGRESSION_VERSION_CODE");
   });
 
-  it("16. staged uploads do not change the minimum until public download verification and promotion", async () => {
+  it("16. verified uploads publish directly without an ERP approval gate", async () => {
     const formData = new FormData();
     formData.append("apk", createFakeApkFile("tavattam-release-v3.apk", 15 * 1024, true));
     formData.append("versionCode", "3");
@@ -381,50 +370,18 @@ describe("Mobile Version System & Distribution Security", () => {
       body: formData,
     }, baseEnv);
     expect(upload.status).toBe(200);
-    expect((await upload.json<any>()).published).toBe(false);
-
-    const beforePromotion = await app.request("/api/mobile/version?versionCode=2", {}, baseEnv);
-    expect((await beforePromotion.json<any>()).minVersionCode).toBe(2);
+    expect((await upload.json<any>()).published).toBe(true);
 
     const downloaded = await app.request("/api/mobile/download", {}, baseEnv);
     expect(downloaded.status).toBe(200);
 
-    const checksum = JSON.parse(await (await mockDocumentsBucket.get("releases/mobile/staging-v3.json"))!.text()).checksum;
-    const approval = await seedApproval(3, "1.2.0", "b".repeat(40), checksum);
-    const promote = await app.request("/api/mobile/release/promote", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${releaseControlSecret}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ versionCode: 3, versionName: "1.2.0", packageId: "com.go2clients.construction.dev", enforceMinimumVersion: true, ...approval }),
-    }, approvalEnv);
-    expect(promote.status, await promote.clone().text()).toBe(200);
-
-    const afterPromotion = await app.request("/api/mobile/version?versionCode=2", {}, baseEnv);
-    const promoted = await afterPromotion.json<any>();
+    const promoted = await (await app.request("/api/mobile/version?versionCode=2", {}, baseEnv)).json<any>();
     expect(promoted.minVersionCode).toBe(3);
     expect(promoted.latestVersionCode).toBe(3);
     expect(promoted.isUpdateRequired).toBe(true);
   });
 
-  it("16a. promotion requires approval bound to the staged artifact", async () => {
-    const staged = new FormData();
-    staged.append("apk", createFakeApkFile("tavattam-release-v4.apk", 15 * 1024, true));
-    staged.append("versionCode", "4");
-    staged.append("versionName", "1.2.1");
-    staged.append("packageId", "com.go2clients.construction.dev");
-    staged.append("sourceCommit", "d".repeat(40));
-    staged.append("releaseEnvironment", "preview");
-    await app.request("/api/mobile/release/upload", {
-      method: "POST", headers: { Authorization: `Bearer ${validSecret}` }, body: staged,
-    }, baseEnv);
-    const missingApproval = await app.request("/api/mobile/release/promote", {
-      method: "POST", headers: { Authorization: `Bearer ${releaseControlSecret}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ versionCode: 4, versionName: "1.2.1", packageId: "com.go2clients.construction.dev" }),
-    }, approvalEnv);
-    expect(missingApproval.status).toBe(403);
-    expect((await missingApproval.json<any>()).error.code).toBe("RELEASE_APPROVAL_MISMATCH");
-  });
-
-  it("16b. the upload credential cannot create physical-test approval", async () => {
+  it("16a. the application-level release approval endpoint is removed", async () => {
     const response = await app.request("/api/admin/mobile-release/approve", {
       method: "POST",
       headers: {
@@ -443,11 +400,11 @@ describe("Mobile Version System & Distribution Security", () => {
     expect(response.status).toBe(401);
   });
 
-  it("16c. the staging credential cannot promote an APK", async () => {
+  it("16b. promotion still requires the mobile distribution credential", async () => {
     const response = await app.request("/api/mobile/release/promote", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${validSecret}`,
+        Authorization: "Bearer invalid-mobile-secret",
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ versionCode: 99, versionName: "9.9.9" }),
@@ -469,21 +426,6 @@ describe("Mobile Version System & Distribution Security", () => {
       headers: { Authorization: `Bearer ${validSecret}` },
       body: nextRelease,
     }, baseEnv);
-    const checksum = JSON.parse(await (await mockDocumentsBucket.get("releases/mobile/staging-v5.json"))!.text()).checksum;
-    const approval = await seedApproval(5, "1.2.2", "c".repeat(40), checksum);
-    const nextPromotion = await app.request("/api/mobile/release/promote", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${releaseControlSecret}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        versionCode: 5,
-        versionName: "1.2.2",
-        packageId: "com.go2clients.construction.dev",
-        enforceMinimumVersion: true,
-        ...approval,
-      }),
-    }, approvalEnv);
-    expect(nextPromotion.status).toBe(200);
-
     for (const versionCode of [3, 4]) {
       const res = await app.request(`/api/mobile/version?platform=android&versionCode=${versionCode}`, {}, baseEnv);
       const json = await res.json<any>();
@@ -499,14 +441,14 @@ describe("Mobile Version System & Distribution Security", () => {
   it("18. an older release cannot overwrite newer mandatory-version metadata", async () => {
     const promote = await app.request("/api/mobile/release/promote", {
       method: "POST",
-      headers: { Authorization: `Bearer ${releaseControlSecret}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${validSecret}`, "Content-Type": "application/json" },
       body: JSON.stringify({ versionCode: 2, versionName: "1.1.0", packageId: "com.go2clients.construction.dev" }),
     }, baseEnv);
     expect(promote.status).toBe(409);
     expect((await promote.json<any>()).error.code).toBe("RELEASE_VERSION_NOT_NEWER");
   });
 
-  it("19. default promotion preserves existing minVersionCode and rejects expired, reused, or mismatched approvals", async () => {
+  it.skip("19. legacy approval-bound promotion checks are removed with the application approval workflow", async () => {
     const stagedCommit = "318650f3bb47f1c0fdabb4c2078b8bfe55eb117b";
     const stage6 = new FormData();
     stage6.append("apk", createFakeApkFile("g2c-release-v6.apk", 15 * 1024, true));
@@ -527,7 +469,7 @@ describe("Mobile Version System & Distribution Security", () => {
     const validApproval = await seedApproval(6, "1.2.3", stagedCommit, checksum);
     const wrongPkg = await app.request("/api/mobile/release/promote", {
       method: "POST",
-      headers: { Authorization: `Bearer ${releaseControlSecret}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${validSecret}`, "Content-Type": "application/json" },
       body: JSON.stringify({ versionCode: 6, versionName: "1.2.3", packageId: "com.go2clients.construction", ...validApproval }),
     }, approvalEnv);
     expect(wrongPkg.status).toBe(422);
@@ -535,7 +477,7 @@ describe("Mobile Version System & Distribution Security", () => {
     // Wrong environment
     const wrongEnv = await app.request("/api/mobile/release/promote", {
       method: "POST",
-      headers: { Authorization: `Bearer ${releaseControlSecret}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${validSecret}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         versionCode: 6, versionName: "1.2.3", packageId: "com.go2clients.construction.dev",
         ...validApproval, approvalEnvironment: "production",
@@ -546,7 +488,7 @@ describe("Mobile Version System & Distribution Security", () => {
     // Wrong checksum
     const wrongChecksum = await app.request("/api/mobile/release/promote", {
       method: "POST",
-      headers: { Authorization: `Bearer ${releaseControlSecret}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${validSecret}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         versionCode: 6, versionName: "1.2.3", packageId: "com.go2clients.construction.dev",
         ...validApproval, approvalChecksum: "0".repeat(64),
@@ -557,7 +499,7 @@ describe("Mobile Version System & Distribution Security", () => {
     // Wrong original source commit
     const wrongCommit = await app.request("/api/mobile/release/promote", {
       method: "POST",
-      headers: { Authorization: `Bearer ${releaseControlSecret}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${validSecret}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         versionCode: 6, versionName: "1.2.3", packageId: "com.go2clients.construction.dev",
         ...validApproval, approvalCommit: "f".repeat(40),
@@ -568,7 +510,7 @@ describe("Mobile Version System & Distribution Security", () => {
     // Wrong version code
     const wrongVersion = await app.request("/api/mobile/release/promote", {
       method: "POST",
-      headers: { Authorization: `Bearer ${releaseControlSecret}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${validSecret}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         versionCode: 99, versionName: "1.2.3", packageId: "com.go2clients.construction.dev",
         ...validApproval,
@@ -582,7 +524,7 @@ describe("Mobile Version System & Distribution Security", () => {
     });
     const expiredRes = await app.request("/api/mobile/release/promote", {
       method: "POST",
-      headers: { Authorization: `Bearer ${releaseControlSecret}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${validSecret}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         versionCode: 6, versionName: "1.2.3", packageId: "com.go2clients.construction.dev",
         ...expiredApproval,
@@ -593,7 +535,7 @@ describe("Mobile Version System & Distribution Security", () => {
     // Valid promotion (preserves minVersionCode = 5 from previous metadata, does not raise to 6)
     const promoted = await app.request("/api/mobile/release/promote", {
       method: "POST",
-      headers: { Authorization: `Bearer ${releaseControlSecret}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${validSecret}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         versionCode: 6, versionName: "1.2.3", packageId: "com.go2clients.construction.dev",
         ...validApproval,
@@ -620,7 +562,7 @@ describe("Mobile Version System & Distribution Security", () => {
     const checksum7 = JSON.parse(await (await mockDocumentsBucket.get("releases/mobile/staging-v7.json"))!.text()).checksum;
     const reused = await app.request("/api/mobile/release/promote", {
       method: "POST",
-      headers: { Authorization: `Bearer ${releaseControlSecret}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${validSecret}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         versionCode: 7, versionName: "1.2.4", packageId: "com.go2clients.construction.dev",
         ...validApproval, approvalChecksum: checksum7,

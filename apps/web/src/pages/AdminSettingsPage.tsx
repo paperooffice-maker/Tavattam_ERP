@@ -24,7 +24,6 @@ import { Button, Card, Dialog, ErrorNotice, Input } from "../components/ui";
 import { api } from "../lib/api";
 import { CompanyBrandingSection } from "../components/CompanyBrandingSection";
 import { AttendanceSettingsSection } from "../components/attendance/AttendanceSettingsSection";
-import { MobileReleaseSection } from "../components/MobileReleaseSection";
 
 export { CompanyBrandingSection };
 
@@ -618,8 +617,6 @@ export function AdminSettingsPage({ embedded = false }: { embedded?: boolean } =
           </Link>
         </Card>
       )}
-
-      {user?.role === "SUPER_ADMIN" && <MobileReleaseSection />}
 
       {!embedded && <CompanyBrandingSection />}
 

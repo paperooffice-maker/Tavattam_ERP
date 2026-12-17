@@ -5,7 +5,6 @@ import type { Permission } from "./lib/permissions";
 export interface Env {
   DB: D1Database;
   DOCUMENTS: R2Bucket;
-  BACKUPS?: R2Bucket;
   IMAGES: ImagesBinding;
   ENVIRONMENT: string;
   /** Deployment identity reported by /api/health: "local", "testing" or "production". */
@@ -32,9 +31,8 @@ export interface Env {
   LATEST_ANDROID_VERSION_NAME?: string;
   ANDROID_APK_DOWNLOAD_URL?: string;
   MOBILE_RELEASE_UPLOAD_SECRET?: string;
+  /** Retained until a reviewed Cloudflare Durable Object migration removes the class. */
   MAINTENANCE_GATE?: DurableObjectNamespace;
-  RELEASE_GATE_INITIAL_MODE?: "OPEN" | "MAINTENANCE";
-  RELEASE_CONTROL_SECRET?: string;
   ERP_RESET_WORKFLOW?: {
     create(options?: { id?: string; params?: { jobId: string } }): Promise<{ id: string }>;
     get(id: string): Promise<{
@@ -44,10 +42,6 @@ export interface Env {
   };
   /** Opt-in local/diagnostic request-phase timing. Disabled unless exactly "true". */
   PERFORMANCE_INSTRUMENTATION?: string;
-  /** Enables passwordless quick login only for the isolated demo deployment. */
-  DEMO_QUICK_LOGIN_ENABLED?: string;
-  /** Comma-separated allowlist of approved synthetic demo user IDs. */
-  DEMO_QUICK_LOGIN_USER_IDS?: string;
 }
 
 export interface AuthUser {

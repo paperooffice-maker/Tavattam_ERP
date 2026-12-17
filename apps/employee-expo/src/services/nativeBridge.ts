@@ -21,8 +21,8 @@ const ALLOWED_MESSAGE_TYPES = new Set([
   "FILE_DOWNLOAD_DATA",
 ]);
 const TRUSTED_WEB_ORIGINS = new Set([
-  "https://tavattam-erp-dev.paperooffice.workers.dev",
-  "https://tavattam-erp.paperooffice.workers.dev",
+  "https://tavattam-erp-dev.paperoffice.workers.dev",
+  "https://tavattam-erp.paperoffice.workers.dev",
 ]);
 
 export function isTrustedBridgeOrigin(value: string) {

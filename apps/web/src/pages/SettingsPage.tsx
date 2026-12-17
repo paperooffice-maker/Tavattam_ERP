@@ -3,7 +3,6 @@ import {
   Building2,
   ClipboardList,
   Database,
-  HardDrive,
   LogOut,
   Layers,
   SlidersHorizontal,
@@ -19,11 +18,10 @@ import { DataManagementSection } from "./AdminSettingsPage";
 import { ProfilePage } from "./AdminListPages";
 import { OwnerAccountsSection } from "./OwnerAccountsSection";
 import { PlanManagementSection } from "./PlanManagementSection";
-import { BackupRecoverySection } from "./BackupRecoverySection";
 import { ActivityLogSection } from "./ActivityLogSection";
 
 interface SettingsOption {
-  id: "company_branding" | "profile" | "reset_data" | "backup_recovery" | "owners" | "plan_features" | "activity_log";
+  id: "company_branding" | "profile" | "reset_data" | "owners" | "plan_features" | "activity_log";
   title: string;
   icon: LucideIcon;
   isSuperAdminOnly?: boolean;
@@ -34,7 +32,6 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
   { id: "profile", title: "My Profile", icon: UserRound },
   { id: "plan_features", title: "Plan Management", icon: Layers, isSuperAdminOnly: true },
   { id: "owners", title: "Owners", icon: Users, isSuperAdminOnly: true },
-  { id: "backup_recovery", title: "Backup & Recovery", icon: HardDrive, isSuperAdminOnly: true },
   { id: "activity_log", title: "Activity Log", icon: ClipboardList, isSuperAdminOnly: true },
   {
     id: "reset_data",
@@ -54,7 +51,6 @@ export function SettingsPage({ allowCompanySettings = false }: { allowCompanySet
   const hash = location.hash.toLowerCase();
   const activeSetting = (hash === "#plan-management" || hash === "#plan-features") ? (isSuperAdmin ? "plan_features" : "profile")
     : hash === "#activity-log" ? (isSuperAdmin ? "activity_log" : "profile")
-    : isSuperAdmin && hash === "#backup-recovery" ? "backup_recovery"
     : isSuperAdmin && hash === "#owners" ? "owners"
     : hash === "#profile" || !canManageCompany ? "profile"
     : isSuperAdmin && (hash === "#reset-data" || hash === "#reset_data" ||
@@ -64,7 +60,7 @@ export function SettingsPage({ allowCompanySettings = false }: { allowCompanySet
     () =>
       SETTINGS_OPTIONS.filter(
         (option) => option.id === "profile" ||
-          (option.id === "backup_recovery" || option.id === "plan_features" || option.id === "activity_log" ? isSuperAdmin : canManageCompany && (!option.isSuperAdminOnly || isSuperAdmin)),
+          (option.id === "plan_features" || option.id === "activity_log" ? isSuperAdmin : canManageCompany && (!option.isSuperAdminOnly || isSuperAdmin)),
       ),
     [canManageCompany, isSuperAdmin],
   );
@@ -74,7 +70,7 @@ export function SettingsPage({ allowCompanySettings = false }: { allowCompanySet
   };
 
   const selectSetting = (id: SettingsOption["id"]) => {
-    const hash = { profile: "#profile", reset_data: "#reset-data", company_branding: "#company-settings", backup_recovery: "#backup-recovery", owners: "#owners", plan_features: "#plan-management", activity_log: "#activity-log" }[id];
+    const hash = { profile: "#profile", reset_data: "#reset-data", company_branding: "#company-settings", owners: "#owners", plan_features: "#plan-management", activity_log: "#activity-log" }[id];
     navigate({ pathname: location.pathname, search: location.search, hash }, { replace: true });
   };
 
@@ -175,7 +171,6 @@ export function SettingsPage({ allowCompanySettings = false }: { allowCompanySet
             {activeSetting === "profile" && <ProfilePage />}
             {activeSetting === "owners" && isSuperAdmin && canManageCompany && <OwnerAccountsSection />}
             {activeSetting === "plan_features" && isSuperAdmin && <PlanManagementSection />}
-            {activeSetting === "backup_recovery" && isSuperAdmin && <BackupRecoverySection />}
             {activeSetting === "activity_log" && isSuperAdmin && <ActivityLogSection />}
             {activeSetting === "reset_data" && canManageCompany && isSuperAdmin && (
               <DataManagementSection />

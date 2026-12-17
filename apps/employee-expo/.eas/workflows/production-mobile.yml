@@ -1,8 +1,16 @@
 name: Production mobile release
 
-# Production mobile builds are dispatched by the successful Cloudflare release
-# workflow for the exact deployed commit.
+# Expo's GitHub integration owns mobile release selection. Cloudflare Workers
+# Builds must expose the same source revision before any mobile job proceeds.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/employee-expo/**"
+      - "packages/shared/**"
+      - "package.json"
+      - "package-lock.json"
+      - "apps/employee-expo/.eas/workflows/**"
   workflow_dispatch:
     inputs:
       git_ref:
@@ -21,10 +29,11 @@ concurrency:
 jobs:
   verify_production_deployment:
     name: Verify matching Cloudflare production revision
+    if: ${{ github.ref_name == 'main' }}
     env:
-      EXPECTED_COMMIT: ${{ inputs.git_ref }}
-      API_HEALTH_URL: https://tavattam-erp-api.paperooffice.workers.dev/api/health
-      WEB_URL: https://tavattam-erp.paperooffice.workers.dev/
+      EXPECTED_COMMIT: ${{ github.sha }}
+      API_HEALTH_URL: https://tavattam-erp-api.paperoffice.workers.dev/api/health
+      WEB_URL: https://tavattam-erp.paperoffice.workers.dev/
     steps:
       - name: Wait for API and frontend deployment
         run: |
@@ -52,10 +61,27 @@ jobs:
           echo "Cloudflare production did not expose the expected source revision."
           exit 1
 
+  classify:
+    name: Classify cumulative mobile changes
+    needs: [verify_production_deployment]
+    if: ${{ github.ref_name == 'main' }}
+    outputs:
+      mode: ${{ steps.decision.outputs.mode }}
+    steps:
+      - uses: eas/checkout
+      - id: decision
+        run: |
+          set -euo pipefail
+          BASELINE=$(git ls-remote origin refs/heads/mobile-production-baseline | awk '{print $1}')
+          BASELINE=${BASELINE:-$(git rev-parse HEAD^ 2>/dev/null || git rev-list --max-parents=0 HEAD)}
+          DECISION=$(node scripts/detect-mobile-native-change.mjs --base "$BASELINE" --head "${{ github.sha }}")
+          MODE=$(printf '%s' "$DECISION" | node -e 'let t="";process.stdin.on("data",c=>t+=c);process.stdin.on("end",()=>process.stdout.write(JSON.parse(t).nativeChanged ? "native" : (JSON.parse(t).otaCompatible ? "ota" : "skip")))')
+          set-output mode "$MODE"
+
   build_android:
     name: Build fresh production APK
-    needs: [verify_production_deployment]
-    if: ${{ inputs.release_mode == 'native' }}
+    needs: [classify]
+    if: ${{ github.ref_name == 'main' && needs.classify.outputs.mode == 'native' }}
     type: build
     params:
       platform: android
@@ -64,12 +90,12 @@ jobs:
   stage_native_apk:
     name: Verify and stage native production APK
     needs: [build_android]
-    if: ${{ inputs.release_mode == 'native' }}
+    if: ${{ github.ref_name == 'main' && needs.classify.outputs.mode == 'native' }}
     environment: production
     image: sdk-52
     env:
-      API_URL: https://tavattam-erp-api.paperooffice.workers.dev
-      EXPECTED_COMMIT: ${{ inputs.git_ref }}
+      API_URL: https://tavattam-erp-api.paperoffice.workers.dev
+      EXPECTED_COMMIT: ${{ github.sha }}
     steps:
       - uses: eas/checkout
       - uses: eas/download_build
@@ -134,11 +160,25 @@ jobs:
           echo "APK v${VERSION_CODE} staged; protected approval is still required before publication. Checksum: ${CHECKSUM}"
   publish_ota:
     name: Publish compatible production OTA
-    needs: [verify_production_deployment]
-    if: ${{ inputs.release_mode == 'ota' }}
+    needs: [classify]
+    if: ${{ github.ref_name == 'main' && needs.classify.outputs.mode == 'ota' }}
     type: update
     environment: production
     params:
       platform: android
       channel: production
-      message: "Compatible production mobile update for ${{ inputs.git_ref }}"
+      message: "Compatible production mobile update for ${{ github.sha }}"
+
+  advance_mobile_baseline:
+    name: Advance verified mobile baseline
+    needs: [verify_production_deployment, classify, publish_ota, stage_native_apk]
+    if: ${{ always() && github.ref_name == 'main' && needs.verify_production_deployment.result == 'success' && needs.classify.result == 'success' && ((needs.classify.outputs.mode == 'ota' && needs.publish_ota.result == 'success') || (needs.classify.outputs.mode == 'native' && needs.stage_native_apk.result == 'success') || needs.classify.outputs.mode == 'skip') }}
+    environment: production
+    steps:
+      - uses: eas/checkout
+      - name: Advance baseline after verified release
+        env:
+          MOBILE_BASELINE_GITHUB_TOKEN: ${{ env.MOBILE_BASELINE_GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: paperooffice-maker/Tavattam_ERP
+          GITHUB_SHA: ${{ github.sha }}
+        run: node scripts/advance-mobile-baseline.mjs

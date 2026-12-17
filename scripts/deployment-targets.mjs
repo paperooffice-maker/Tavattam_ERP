@@ -1,10 +1,11 @@
 // Single source of truth for G2C_Construction Cloudflare deployment targets.
 // Every deployment script imports this file so resource names cannot drift
-// between the safeguard, backup and release scripts.
+// between the safeguard and release scripts.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-export const ACCOUNT_SUBDOMAIN = "paperooffice";
+export const ACCOUNT_ID = "86e8f3461770ae3ead1208da169dfec8";
+export const ACCOUNT_SUBDOMAIN = "paperoffice";
 
 export const targets = Object.freeze({
   dev: Object.freeze({
@@ -17,7 +18,6 @@ export const targets = Object.freeze({
     databaseName: "tavattam-erp-db-dev",
     databaseId: "32bd804e-2e62-42ea-ab28-6cbe4d701fea",
     sourceBucket: "tavattam-erp-assets-dev",
-    backupBucket: "tavattam-erp-backups-dev",
     deployEnvironment: "testing",
     runtimeEnvironment: "development",
   }),
@@ -31,7 +31,6 @@ export const targets = Object.freeze({
     databaseName: "tavattam-erp-db",
     databaseId: "7a181799-1495-4061-9b05-68be2a5a9b79",
     sourceBucket: "tavattam-erp-assets",
-    backupBucket: "tavattam-erp-backups",
     deployEnvironment: "production",
     runtimeEnvironment: "production",
   }),

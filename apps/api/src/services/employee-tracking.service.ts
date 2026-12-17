@@ -506,7 +506,7 @@ async function storeTrackingSamples(
       json_extract(p.value, '$.recordedAt'), ?, json_extract(p.value, '$.source'), json_extract(p.value, '$.isGapStart')
     FROM json_each(?) p CROSS JOIN employee_tracking_sessions tr WHERE tr.id = ? AND changes() > 0`)
       .bind(nowIso, JSON.stringify(retained.map((point) => ({ ...point, recordedAt: new Date(point.capturedAt).toISOString() }))), session.id),
-    // D1 metadata includes writes by backup revision triggers. SQLite's changes() counts just the point inserts.
+    // SQLite's changes() counts the point inserts represented by this batch.
     db.prepare("SELECT changes() AS stored"),
     db.prepare(`UPDATE employee_tracking_sessions AS tr SET
       point_count = (SELECT COUNT(*) FROM employee_tracking_points WHERE session_id = tr.id),

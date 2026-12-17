@@ -20,13 +20,11 @@ activityLogRoutes.use("*", async (context,next) => {
   return next();
 });
 
-const categories = ["AUTHENTICATION","ACCOUNTS","PERMISSIONS","PLANS","BACKUP","RESTORE","RESET","TECHNICAL","DATA_ACCESS","BUSINESS"] as const;
+const categories = ["AUTHENTICATION","ACCOUNTS","PERMISSIONS","PLANS","RESET","TECHNICAL","DATA_ACCESS","BUSINESS"] as const;
 const category = `CASE
   WHEN a.action LIKE 'AUTH_%' OR a.target_type='AUTH' THEN 'AUTHENTICATION'
   WHEN a.action LIKE 'PLAN_CHANGE_%' OR a.target_type='PLAN_MANAGEMENT' THEN 'PLANS'
-  WHEN a.action LIKE 'ERP_RESTORE_%' OR a.target_type='BACKUP_RESTORE' THEN 'RESTORE'
   WHEN a.action LIKE 'ERP_RESET_%' OR a.target_type IN ('ERP_RESET','RESET_DATA') THEN 'RESET'
-  WHEN a.action LIKE 'ERP_BACKUP_%' OR a.target_type IN ('BACKUPS','BACKUP','BACKUP_SETTINGS') THEN 'BACKUP'
   WHEN a.action LIKE 'SENSITIVE_%' THEN 'DATA_ACCESS'
   WHEN a.action LIKE '%PERMISSION%' OR a.action LIKE '%ROLE_CHANGED' OR a.action LIKE 'CLIENT_PORTAL_%' THEN 'PERMISSIONS'
   WHEN a.target_type IN ('USER','USERS','CLIENT','EMPLOYEES','OWNERS','CLIENTS') THEN 'ACCOUNTS'
@@ -90,7 +88,7 @@ const safeFields = new Set([
   "auditActorRole","requestReference","portal","method","httpStatus","route","failureCode","code","type","source","mode",
   "previousMode","role","previousRole","previousName","displayName","isActive","enabled","frequency","time","timeZone","retentionDays","schemaVersion",
   "previousPlan","newPlan","currentPlan","requestedPlan","effectiveAt","businessDate","direction","effectiveBusinessDate",
-  "backupId","preBackupId","validation","activationAllowed","dependencyTypes","addedModules","removedModules","moduleIds",
+  "validation","activationAllowed","dependencyTypes","addedModules","removedModules","moduleIds",
   "projectId","clientId","clientCode","employeeCode","operationId","reconciliationChangeId","count","departmentCount",
   "reason","isPermanent","before","after","changes","overrides","inheritedKeys","affectedWorkflows","keys",
 ]);

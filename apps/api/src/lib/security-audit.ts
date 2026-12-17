@@ -34,9 +34,6 @@ export const privateSecurityAuditScope = `(
   OR EXISTS (SELECT 1 FROM users u WHERE u.id=a.actor_id AND u.role='SUPER_ADMIN')
   OR (a.action IN ('AUTH_LOGIN','AUTH_LOGIN_RATE_LIMITED','AUTH_LOGOUT') AND
     CASE WHEN json_valid(a.context_json) THEN json_extract(a.context_json,'$.portal') END='SUPER_ADMIN')
-  OR (a.actor_id IS NULL AND a.action LIKE 'ERP_BACKUP_%' AND
-    CASE WHEN json_valid(a.context_json) THEN (json_extract(a.context_json,'$.type')='AUTOMATIC'
-      OR json_extract(a.context_json,'$.source')='RETENTION') END)
 )`;
 
 const secretAuditKey = /password|passphrase|secret|token|authorization|cookie|credential|api.?key|private.?key|attachment.?content/i;

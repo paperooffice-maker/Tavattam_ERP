@@ -7,7 +7,7 @@ const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const attestationPath = resolve(repoRoot, "apps", "web", ".cloudflare-build-attestation.json");
 
 function sourceCommit() {
-  const result = spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" });
+  const result = spawnSync("git", ["rev-parse", "HEAD"], { cwd: repoRoot, encoding: "utf8" });
   const value = result.status === 0 ? result.stdout.trim() : "";
   return /^[0-9a-f]{7,64}$/i.test(value) ? value : (process.env.GITHUB_SHA ?? "");
 }

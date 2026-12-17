@@ -1,21 +1,15 @@
 import { gsap } from "gsap";
 import {
-  BriefcaseBusiness,
-  Building2,
-  Crown,
   Eye,
   EyeOff,
   HardHat,
-  LoaderCircle,
   LockKeyhole,
   Mail,
-  Search,
   ShieldCheck,
   UserCheck,
-  UserCog,
   UserRound,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../auth";
 import { ErrorNotice } from "../components/ui"; 
@@ -24,17 +18,6 @@ import { api, ApiClientError } from "../lib/api";
 import { cn } from "../lib/utils";
 
 type Portal = "ADMIN" | "EMPLOYEE" | "CLIENT";
-type DemoRole = "SUPER_ADMIN" | "OWNER" | "ADMIN" | "EMPLOYEE" | "CLIENT";
-
-const demoRoleOptions: { id: DemoRole; label: string; icon: typeof ShieldCheck; description: string }[] = [
-  { id: "SUPER_ADMIN", label: "Super Admin", icon: Crown, description: "Full platform oversight" },
-  { id: "OWNER", label: "Owner", icon: Building2, description: "Company leadership" },
-  { id: "ADMIN", label: "Admin", icon: UserCog, description: "Operations and teams" },
-  { id: "EMPLOYEE", label: "Employee", icon: HardHat, description: "Daily work and attendance" },
-  { id: "CLIENT", label: "Client", icon: BriefcaseBusiness, description: "Projects and approvals" },
-];
-
-type DemoUser = { id: string; displayName: string; role: DemoRole; designation: string | null; department: string | null };
 
 const portalOptions: { id: Portal; label: string; icon: typeof ShieldCheck }[] = [
   { id: "ADMIN", label: "Admin", icon: ShieldCheck },
@@ -60,7 +43,6 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [demoEnabled, setDemoEnabled] = useState(false);
   const submittingRef = useRef(false);
   const pageRef = useRef<HTMLElement>(null);
   const waveFieldRef = useRef<SVGSVGElement>(null);
@@ -149,14 +131,6 @@ export function LoginPage() {
     gsap.to(indicator, { xPercent: index * 100, duration: 0.42, ease: "power3.out" });
     gsap.fromTo(rolePanel, { autoAlpha: 0.55, x: index === 0 ? -8 : 8 }, { autoAlpha: 1, x: 0, duration: 0.3, ease: "power2.out", overwrite: true });
   }, [portal]);
-
-  useEffect(() => {
-    void api<{ enabled: boolean }>("/auth/demo/status")
-      .then((result) => setDemoEnabled(result.enabled))
-      .catch(() => setDemoEnabled(false));
-  }, []);
-
-  if (demoEnabled) return <DemoQuickLoginPage />;
 
   if (user) {
     if (user.role === "CLIENT") return <Navigate to="/client/dashboard" replace />;
@@ -254,75 +228,6 @@ export function LoginPage() {
         </form>
 
         <p className="mt-5 text-center text-[11px] leading-5 text-[#7A8799]">Need help? Contact an authorized system administrator.</p>
-      </div>
-    </main>
-  );
-}
-
-function DemoQuickLoginPage() {
-  const { user, quickLogin } = useAuth();
-  const [role, setRole] = useState<DemoRole>("OWNER");
-  const [users, setUsers] = useState<DemoUser[]>([]);
-  const [query, setQuery] = useState("");
-  const [loadingUsers, setLoadingUsers] = useState(true);
-  const [loggingIn, setLoggingIn] = useState(false);
-  const [error, setError] = useState("");
-  const requestRef = useRef(0);
-
-  useEffect(() => {
-    const requestId = ++requestRef.current;
-    setLoadingUsers(true);
-    setUsers([]);
-    setQuery("");
-    setError("");
-    void api<{ users: DemoUser[] }>(`/auth/demo/users?role=${role}`)
-      .then((result) => { if (requestId === requestRef.current) setUsers(result.users); })
-      .catch((reason) => { if (requestId === requestRef.current) setError(reason instanceof Error ? reason.message : "Could not load demo users."); })
-      .finally(() => { if (requestId === requestRef.current) setLoadingUsers(false); });
-  }, [role]);
-
-  const visibleUsers = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
-    if (!normalized) return users;
-    return users.filter((candidate) => `${candidate.displayName} ${candidate.designation ?? ""} ${candidate.department ?? ""}`.toLowerCase().includes(normalized));
-  }, [query, users]);
-
-  if (user) return <Navigate to={user.role === "CLIENT" ? "/client/dashboard" : "/"} replace />;
-
-  const selectUser = async (candidate: DemoUser) => {
-    if (loggingIn) return;
-    setLoggingIn(true);
-    setError("");
-    try { await quickLogin(candidate.id, role); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : "Demo login failed."); setLoggingIn(false); }
-  };
-
-  return (
-    <main className="relative isolate flex min-h-screen items-center justify-center overflow-hidden bg-[#F4F8FF] px-4 py-6 sm:px-6 sm:py-8">
-      <div aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 h-[34rem] w-[34rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#7AA7FF]/15 blur-3xl" />
-      <div className="relative w-full max-w-[520px] rounded-[26px] border border-white/75 bg-white/90 p-5 shadow-[0_24px_80px_rgba(34,79,145,0.16)] backdrop-blur-xl sm:p-7">
-        <div className="flex flex-col items-center text-center">
-          <div className="grid h-14 w-14 place-items-center rounded-2xl bg-[#101C32] text-[#D6A85B] shadow-[0_10px_24px_rgba(16,28,50,0.2)]"><span className="text-sm font-black tracking-[-0.08em]">G2C</span></div>
-          <div className="mt-3 text-lg font-extrabold tracking-[0.08em] text-[#17243B]">G2C CONSTRUCTION</div>
-          <p className="mt-1 text-[10px] font-semibold tracking-[0.2em] text-[#69768B]">CONSTRUCTION MANAGEMENT ERP</p>
-        </div>
-        <div className="mt-6 text-center"><h1 className="text-[26px] font-extrabold tracking-[-0.03em] text-[#17243B]">Quick demo access</h1><p className="mt-1 text-sm text-[#69768B]">Select a role and user to access the workspace.</p></div>
-
-        <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-5" role="tablist" aria-label="Demo roles">
-          {demoRoleOptions.map(({ id, label, icon: Icon }) => <button key={id} type="button" role="tab" aria-selected={role === id} onClick={() => setRole(id)} className={cn("flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-[11px] font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#345CF4]/40", role === id ? "border-[#345CF4] bg-[#EEF3FF] text-[#345CF4] shadow-[0_4px_12px_rgba(52,92,244,0.12)]" : "border-[#E5EAF2] bg-[#F8FAFD] text-[#69768B] hover:border-[#B9C8E8] hover:text-[#17243B]")}><Icon size={17} aria-hidden="true" /><span>{label}</span></button>)}
-        </div>
-
-        <div className="mt-5" role="combobox" aria-expanded="true" aria-controls="demo-user-listbox" aria-haspopup="listbox">
-          <label className="mb-1.5 block text-xs font-semibold text-[#344054]" htmlFor="demo-user-search">Choose a demo user</label>
-          <div className="relative"><Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8F9CAE]" /><input id="demo-user-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${demoRoleOptions.find((option) => option.id === role)?.label ?? "users"}`} className="h-11 w-full rounded-xl border border-[#DCE4F0] bg-white pl-10 pr-3 text-sm text-[#17243B] outline-none transition placeholder:text-[#A0ACBD] focus:border-[#6D94F5] focus:ring-2 focus:ring-[#6D94F5]/15" aria-controls="demo-user-listbox" /></div>
-          <div id="demo-user-listbox" role="listbox" aria-label="Available demo users" className="mt-2 max-h-56 overflow-y-auto rounded-xl border border-[#E5EAF2] bg-white p-1">
-            {loadingUsers && <div className="flex items-center justify-center gap-2 px-3 py-7 text-sm text-[#69768B]"><LoaderCircle size={16} className="animate-spin" aria-hidden="true" />Loading demo users…</div>}
-            {!loadingUsers && error && <div className="p-3"><ErrorNotice message={error} /></div>}
-            {!loadingUsers && !error && visibleUsers.length === 0 && <p className="px-3 py-7 text-center text-sm text-[#69768B]">No approved active users found for this role.</p>}
-            {!loadingUsers && !error && visibleUsers.map((candidate) => <button key={candidate.id} type="button" role="option" aria-label={`Log in as ${candidate.displayName}`} disabled={loggingIn} onClick={() => void selectUser(candidate)} className="flex min-h-14 w-full items-center justify-between rounded-lg px-3 py-2 text-left transition hover:bg-[#F3F6FC] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#345CF4]/40 disabled:cursor-wait disabled:opacity-60"><span className="min-w-0"><span className="block truncate text-sm font-semibold text-[#17243B]">{candidate.displayName}</span><span className="block truncate text-xs text-[#7A8799]">{candidate.designation || candidate.department || demoRoleOptions.find((option) => option.id === role)?.label}</span></span><span className="ml-3 shrink-0 text-xs font-semibold text-[#345CF4]">{loggingIn ? "Opening…" : "Open"}</span></button>)}
-          </div>
-        </div>
-        <p className="mt-5 text-center text-[11px] leading-5 text-[#7A8799]">Demo access is limited to approved synthetic accounts.</p>
       </div>
     </main>
   );

@@ -21,7 +21,6 @@ export interface AuthValue {
   hasPlanFeature(feature: PlanFeature): boolean;
   login(identifier: string, password: string, portal?: "ADMIN" | "EMPLOYEE" | "CLIENT"): Promise<void>;
   loginSuperAdmin(email: string, password: string): Promise<void>;
-  quickLogin(userId: string, role: "SUPER_ADMIN" | "OWNER" | "ADMIN" | "EMPLOYEE" | "CLIENT"): Promise<void>;
   logout(): Promise<void>;
   refresh(): Promise<void>;
   clientCapabilities: { defaults: ClientPortalPermissionValues; projects: Record<string, ClientPortalPermissionValues> } | null;
@@ -174,7 +173,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
     },
     login: (identifier, password, portal) => signIn("/auth/login", { identifier, password, portal }),
     loginSuperAdmin: (email, password) => signIn("/auth/super-admin/login", { email, password }),
-    quickLogin: (userId, role) => signIn("/auth/demo/login", { userId, role }),
     logout: async () => {
       try { await api("/auth/logout", { method: "POST" }); }
       catch (error) {

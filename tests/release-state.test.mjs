@@ -187,10 +187,10 @@ describe("determineReleaseMode", () => {
 });
 
 describe("collectProductionRuntimeSecrets", () => {
-  it("requires SESSION_PEPPER_PROD and RELEASE_CONTROL_SECRET when missing", () => {
+  it("requires SESSION_PEPPER_PROD when missing", () => {
     assert.throws(
       () => collectProductionRuntimeSecrets({}, []),
-      /SESSION_PEPPER_PROD.*RELEASE_CONTROL_SECRET_PROD/,
+      /SESSION_PEPPER_PROD/,
     );
   });
 
@@ -198,7 +198,6 @@ describe("collectProductionRuntimeSecrets", () => {
     const secrets = collectProductionRuntimeSecrets(
       {
         SESSION_PEPPER_PROD: "pepper-value",
-        RELEASE_CONTROL_SECRET: "control-value",
         MOBILE_RELEASE_UPLOAD_SECRET_PROD: "upload-value",
         RESEND_API_KEY_PROD: "   ",
       },
@@ -206,20 +205,18 @@ describe("collectProductionRuntimeSecrets", () => {
     );
     assert.deepEqual(secrets, {
       SESSION_PEPPER: "pepper-value",
-      RELEASE_CONTROL_SECRET: "control-value",
       MOBILE_RELEASE_UPLOAD_SECRET: "upload-value",
     });
   });
 
   it("maps testing secrets without requiring production bootstrap secrets", () => {
     const secrets = collectProductionRuntimeSecrets(
-      { SESSION_PEPPER: "dev-pepper", RELEASE_CONTROL_SECRET: "dev-control" },
+      { SESSION_PEPPER: "dev-pepper" },
       [],
       "dev",
     );
     assert.deepEqual(secrets, {
       SESSION_PEPPER: "dev-pepper",
-      RELEASE_CONTROL_SECRET: "dev-control",
     });
   });
 });
@@ -257,13 +254,12 @@ describe("collectMissingProductionUploadSecret", () => {
 
 describe("requiredRuntimeSecretNames", () => {
   it("requires only testing runtime secrets for dev", () => {
-    assert.deepEqual(requiredRuntimeSecretNames("dev"), ["SESSION_PEPPER", "RELEASE_CONTROL_SECRET"]);
+    assert.deepEqual(requiredRuntimeSecretNames("dev"), ["SESSION_PEPPER"]);
   });
 
   it("adds the upload secret requirement for production", () => {
     assert.deepEqual(requiredRuntimeSecretNames("production"), [
       "SESSION_PEPPER",
-      "RELEASE_CONTROL_SECRET",
       "MOBILE_RELEASE_UPLOAD_SECRET",
     ]);
   });

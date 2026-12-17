@@ -126,7 +126,6 @@ export function collectProductionRuntimeSecrets(env, existingSecretNames = [], e
 
   const requiredMappings = [
     ["SESSION_PEPPER", isProduction ? env.SESSION_PEPPER_PROD || env.SESSION_PEPPER : env.SESSION_PEPPER],
-    ["RELEASE_CONTROL_SECRET", env.RELEASE_CONTROL_SECRET],
   ];
   const missing = [];
   for (const [targetName, value] of requiredMappings) {
@@ -137,7 +136,7 @@ export function collectProductionRuntimeSecrets(env, existingSecretNames = [], e
       missing.push(
         targetName === "SESSION_PEPPER"
           ? isProduction ? "SESSION_PEPPER_PROD" : "SESSION_PEPPER"
-          : isProduction ? "RELEASE_CONTROL_SECRET_PROD" : "RELEASE_CONTROL_SECRET",
+          : "SESSION_PEPPER",
       );
     }
   }
@@ -176,6 +175,6 @@ export function collectMissingProductionUploadSecret(env, existingSecretNames = 
 
 export function requiredRuntimeSecretNames(environment) {
   return environment === "production"
-    ? ["SESSION_PEPPER", "RELEASE_CONTROL_SECRET", "MOBILE_RELEASE_UPLOAD_SECRET"]
-    : ["SESSION_PEPPER", "RELEASE_CONTROL_SECRET"];
+    ? ["SESSION_PEPPER", "MOBILE_RELEASE_UPLOAD_SECRET"]
+    : ["SESSION_PEPPER"];
 }

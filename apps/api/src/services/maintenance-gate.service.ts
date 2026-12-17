@@ -1,6 +1,3 @@
-import { ApiError } from "../lib/http";
-import type { Env } from "../types";
-
 export type MobileReleaseApproval = {
   id: string; tokenHash: string; environment: "preview" | "production"; sourceCommit: string;
   versionCode: number; versionName: string; checksum: string; approverId: string; approverEmail: string;
@@ -55,13 +52,3 @@ export class MaintenanceGate {
     return new Response("Not found", { status: 404 });
   }
 }
-
-function approvalStub(env: Env) { if (!env.MAINTENANCE_GATE) throw new ApiError(503, "RELEASE_APPROVAL_UNAVAILABLE", "The mobile release approval controller is not configured."); return env.MAINTENANCE_GATE.get(env.MAINTENANCE_GATE.idFromName("erp-workspace")); }
-async function callApproval(env: Env, path: string, body: unknown) {
-  const response = await approvalStub(env).fetch(`https://mobile-release-approval${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); const payload = await response.json().catch(() => ({})) as { error?: string };
-  if (!response.ok) throw new ApiError(response.status as 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500 | 502 | 503, payload.error || "RELEASE_APPROVAL_REJECTED", "The release approval is invalid or unavailable."); return payload;
-}
-export function createMobileReleaseApproval(env: Env, approval: MobileReleaseApproval) { return callApproval(env, "/create", approval); }
-export function reserveMobileReleaseApproval(env: Env, input: { id: string; tokenHash: string; reservationId: string }) { return callApproval(env, "/reserve", { ...input, now: new Date().toISOString() }); }
-export function completeMobileReleaseApproval(env: Env, input: { id: string; reservationId: string }) { return callApproval(env, "/complete", { ...input, now: new Date().toISOString() }); }
-export function releaseMobileReleaseApproval(env: Env, input: { id: string; reservationId: string }) { return callApproval(env, "/release", input); }

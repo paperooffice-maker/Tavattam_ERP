@@ -45,7 +45,6 @@ import { employeeTrackingRoutes, mobileEmployeeTrackingRoutes } from "./routes/e
 import { actionRequiredRoutes } from "./routes/action-required";
 import { userRoutes } from "./routes/users";
 import { mobileVersionRoutes } from "./routes/mobile-version";
-import { mobileReleaseApprovalRoutes } from "./routes/mobile-release-approval";
 import { boqRoutes } from "./routes/boq";
 import { enforceClientVersion } from "./middleware/client-version";
 import { hasUnifiedSalarySettlement } from "./services/employee-salary-date.service";
@@ -57,6 +56,8 @@ import { z, ZodError } from "zod";
 // Test
 const app = new Hono<AppBindings>();
 export { ErpResetWorkflow };
+// Keep the Durable Object export/binding stable until its Cloudflare migration
+// is explicitly executed. No application route depends on it anymore.
 export { MaintenanceGate } from "./services/maintenance-gate.service";
 app.use("*", secureHeaders());
 app.use("*", async (context, next) =>
@@ -476,7 +477,6 @@ app.route("/api/plan-history", planHistoryRoutes);
 app.route("/api/admin/reset-data", resetRoutes);
 app.route("/api/admin/activity-log", activityLogRoutes);
 app.route("/api/admin", adminRoutes);
-app.route("/api/admin/mobile-release", mobileReleaseApprovalRoutes);
 app.route("/api/users", userRoutes);
 app.get("/api/branding", (c) => adminRoutes.fetch(new Request("http://localhost/branding", c.req.raw), c.env, c.executionCtx));
 app.get("/api/branding/logo", (c) => adminRoutes.fetch(new Request("http://localhost/branding/logo", c.req.raw), c.env, c.executionCtx));

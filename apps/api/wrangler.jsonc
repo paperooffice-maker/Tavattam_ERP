@@ -23,9 +23,7 @@
     "MIN_ANDROID_VERSION_CODE": "1",
     "LATEST_ANDROID_VERSION_CODE": "1",
     "LATEST_ANDROID_VERSION_NAME": "1.0.0",
-    "ANDROID_APK_DOWNLOAD_URL": "http://localhost:5173/api/mobile/download",
-    "DEMO_QUICK_LOGIN_ENABLED": "false",
-    "DEMO_QUICK_LOGIN_USER_IDS": ""
+    "ANDROID_APK_DOWNLOAD_URL": "http://localhost:5173/api/mobile/download"
   },
   "d1_databases": [
     {
@@ -38,7 +36,7 @@
   "r2_buckets": [
     { "binding": "DOCUMENTS", "bucket_name": "g2c-construction-assets-local" },
   ],
-  // Existing Durable Object retained only for mobile release approval state.
+  // Retained until a reviewed Cloudflare migration removes the old Durable Object class.
   "durable_objects": { "bindings": [{ "name": "MAINTENANCE_GATE", "class_name": "MaintenanceGate" }] },
   "migrations": [{ "tag": "maintenance-gate-v1", "new_sqlite_classes": ["MaintenanceGate"] }],
   "workflows": [{
@@ -67,9 +65,7 @@
         "MIN_ANDROID_VERSION_CODE": "1",
         "LATEST_ANDROID_VERSION_CODE": "1",
         "LATEST_ANDROID_VERSION_NAME": "1.0.0",
-        "ANDROID_APK_DOWNLOAD_URL": "https://tavattam-erp-dev.go2clients.workers.dev/api/mobile/download",
-        "DEMO_QUICK_LOGIN_ENABLED": "true",
-        "DEMO_QUICK_LOGIN_USER_IDS": "d48425c1-4094-4696-ad8f-e4153a9ac3e2,e8290207-f652-470e-8043-958c9236fcdb"
+        "ANDROID_APK_DOWNLOAD_URL": "https://tavattam-erp-dev.go2clients.workers.dev/api/mobile/download"
       },
       "d1_databases": [
         {
@@ -108,9 +104,7 @@
         "MIN_ANDROID_VERSION_CODE": "1",
         "LATEST_ANDROID_VERSION_CODE": "1",
         "LATEST_ANDROID_VERSION_NAME": "1.0.0",
-        "ANDROID_APK_DOWNLOAD_URL": "https://tavattam-erp.go2clients.workers.dev/api/mobile/download",
-        "DEMO_QUICK_LOGIN_ENABLED": "false",
-        "DEMO_QUICK_LOGIN_USER_IDS": ""
+        "ANDROID_APK_DOWNLOAD_URL": "https://tavattam-erp.go2clients.workers.dev/api/mobile/download"
       },
       "d1_databases": [
         {

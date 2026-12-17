@@ -2,7 +2,7 @@ import { activeReset } from "../services/erp-reset.service";
 import { closeMobileTrackingSessions } from "../services/employee-tracking.service";
 import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { bootstrapLoginSchema, demoQuickLoginRoleSchema, demoQuickLoginSchema, loginSchema, superAdminLoginSchema, passwordChangeSchema, passwordResetConfirmSchema, profileUpdateSchema } from "@tavattam/shared";
+import { bootstrapLoginSchema, loginSchema, superAdminLoginSchema, passwordChangeSchema, passwordResetConfirmSchema, profileUpdateSchema } from "@tavattam/shared";
 import { hashPassword, randomToken, sha256, verifyPassword } from "../lib/crypto";
 import { ApiError, parseJson } from "../lib/http";
 import { isAdministrativeRole } from "../lib/permissions";
@@ -16,47 +16,6 @@ import type { AppBindings } from "../types";
 
 export const authRoutes = new Hono<AppBindings>();
 const DUMMY_PASSWORD_HASH = "pbkdf2-sha256-v1$100000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
-function demoQuickLoginEnabled(context: Context<AppBindings>) {
-  return context.env.DEPLOY_ENVIRONMENT === "testing" && context.env.DEMO_QUICK_LOGIN_ENABLED === "true";
-}
-
-function demoUserAllowlist(context: Context<AppBindings>) {
-  return (context.env.DEMO_QUICK_LOGIN_USER_IDS ?? "").split(",").map((id) => id.trim()).filter(Boolean);
-}
-
-function requireDemoQuickLogin(context: Context<AppBindings>) {
-  if (!demoQuickLoginEnabled(context)) throw new ApiError(404, "NOT_FOUND", "Not found");
-  const ids = demoUserAllowlist(context);
-  if (ids.length === 0) throw new ApiError(503, "DEMO_NOT_CONFIGURED", "Quick demo login is not configured");
-  return ids;
-}
-
-authRoutes.get("/demo/status", (context) => {
-  context.header("Cache-Control", "no-store");
-  return context.json({ enabled: demoQuickLoginEnabled(context) && demoUserAllowlist(context).length > 0 });
-});
-
-authRoutes.get("/demo/users", async (context) => {
-  const ids = requireDemoQuickLogin(context);
-  const roleResult = demoQuickLoginRoleSchema.safeParse(context.req.query("role"));
-  if (!roleResult.success) throw new ApiError(400, "INVALID_ROLE", "A valid demo role is required");
-  const role = roleResult.data;
-  const placeholders = ids.map(() => "?").join(",");
-  const rows = await context.env.DB.prepare(`
-    SELECT u.id, u.display_name displayName, u.role, e.designation,
-      COALESCE(d.name, u.department) department
-    FROM users u
-    LEFT JOIN employees e ON e.user_id = u.id
-    LEFT JOIN departments d ON d.id = u.department_id
-    WHERE u.id IN (${placeholders}) AND u.role=? AND u.is_active=1
-      AND (e.user_id IS NULL OR e.employment_status='ACTIVE')
-      AND (u.role IN ('SUPER_ADMIN','OWNER','CLIENT') OR e.user_id IS NOT NULL)
-    ORDER BY u.display_name, u.id
-  `).bind(...ids, role).all<{ id: string; displayName: string; role: string; designation: string | null; department: string | null }>();
-  context.header("Cache-Control", "private, no-store");
-  return context.json({ users: rows.results });
-});
-
 authRoutes.post("/bootstrap", async (context) => {
   if (!context.env.BOOTSTRAP_ADMIN_EMAIL || !context.env.BOOTSTRAP_ADMIN_PASSWORD) throw new ApiError(404, "NOT_AVAILABLE", "Bootstrap is not configured");
   const count = await context.env.DB.prepare("SELECT COUNT(*) AS count FROM users WHERE role IN ('SUPER_ADMIN','OWNER','ADMIN')").first<{ count: number }>();
@@ -279,44 +238,6 @@ authRoutes.post("/login", context => handleLogin(context, "CUSTOMER"));
 authRoutes.post("/super-admin/login", context => {
   context.header("Cache-Control", "private, no-store");
   return handleLogin(context, "SUPER_ADMIN");
-});
-
-authRoutes.post("/demo/login", async (context) => {
-  const ids = requireDemoQuickLogin(context);
-  const input = await parseJson(context, demoQuickLoginSchema);
-  const user = await context.env.DB.prepare(`
-    SELECT u.id, u.role, u.is_active, e.employment_status employment_status
-    FROM users u LEFT JOIN employees e ON e.user_id=u.id
-    WHERE u.id=? AND u.role=? AND u.is_active=1
-      AND (e.user_id IS NULL OR e.employment_status='ACTIVE')
-      AND (u.role IN ('SUPER_ADMIN','OWNER','CLIENT') OR e.user_id IS NOT NULL)
-    LIMIT 1
-  `).bind(input.userId, input.role).first<{ id: string; role: string; is_active: number; employment_status: string | null }>();
-  if (!ids.includes(input.userId) || !user) {
-    await writeSecurityAudit(context, { action: "AUTH_DEMO_LOGIN", targetType: "USER", targetId: input.userId, outcome: "FAILURE", context: { requestedRole: input.role } });
-    throw new ApiError(401, "DEMO_LOGIN_DENIED", "That demo account is unavailable");
-  }
-
-  const token = randomToken();
-  const csrfToken = randomToken(24);
-  const tokenHash = await sha256(`${token}:${context.env.SESSION_PEPPER}`);
-  const ttl = Math.min(Math.max(Number(context.env.SESSION_TTL_HOURS) || 12, 1), 24);
-  const idleMinutes = Math.min(Math.max(Number(context.env.SESSION_IDLE_MINUTES) || 60, 5), ttl * 60);
-  const priorToken = getCookie(context, sessionCookieName);
-  const statements: D1PreparedStatement[] = [
-    context.env.DB.prepare("DELETE FROM sessions WHERE expires_at <= CURRENT_TIMESTAMP"),
-    context.env.DB.prepare("INSERT INTO sessions (id, user_id, token_hash, csrf_token, expires_at, idle_expires_at, last_seen_at) VALUES (?, ?, ?, ?, datetime('now', ?), datetime('now', ?), CURRENT_TIMESTAMP)")
-      .bind(crypto.randomUUID(), user.id, tokenHash, csrfToken, `+${ttl} hours`, `+${idleMinutes} minutes`),
-    context.env.DB.prepare("UPDATE users SET last_successful_login_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(user.id),
-  ];
-  if (priorToken) statements.unshift(context.env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await sha256(`${priorToken}:${context.env.SESSION_PEPPER}`)));
-  await context.env.DB.batch(statements);
-  await writeSecurityAudit(context, { actorId: user.id, actorRole: user.role as AppBindings["Variables"]["user"]["role"], action: "AUTH_DEMO_LOGIN", targetType: "USER", targetId: user.id, context: { requestedRole: input.role } });
-  const session = await readAuthenticatedSession(context, tokenHash);
-  const response = await sessionResponse(context, session.user, csrfToken);
-  context.header("Cache-Control", "private, no-store");
-  setCookie(context, sessionCookieName, token, { httpOnly: true, secure: context.env.ENVIRONMENT !== "development", sameSite: "Strict", path: "/", maxAge: ttl * 3600 });
-  return context.json(response);
 });
 
 authRoutes.use("/me", async (context, next) => {

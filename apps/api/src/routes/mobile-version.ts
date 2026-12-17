@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { ApiError } from "../lib/http";
-import { randomToken, sha256 } from "../lib/crypto";
-import { completeMobileReleaseApproval, releaseMobileReleaseApproval, reserveMobileReleaseApproval } from "../services/maintenance-gate.service";
+import { sha256 } from "../lib/crypto";
 import type { AppBindings } from "../types";
 
 export interface MobileVersionResponse {
@@ -328,9 +327,9 @@ mobileVersionRoutes.post("/release/upload", async (context) => {
   const releaseNotes = String(formData.releaseNotes || "").trim();
   const sourceCommit = String(formData.sourceCommit || "").trim();
   const releaseEnvironment = String(formData.releaseEnvironment || "").trim();
-  // Uploads are always staged. Only the authenticated promotion endpoint may
-  // raise the published latest/minimum version after download verification.
-  const publish = false;
+  // CI uploads are validated and published atomically. There is no ERP approval
+  // gate between artifact verification and mobile distribution.
+  const publish = true;
 
   if (packageId !== expectedPkg) {
     throw new ApiError(
@@ -444,9 +443,7 @@ mobileVersionRoutes.post("/release/upload", async (context) => {
     sizeBytes: fileBytes.byteLength, releaseNotes, stagedAt: new Date().toISOString(),
   }), { httpMetadata: { contentType: "application/json" } });
 
-  // Publishing the metadata is deliberately separate from upload verification.
-  // CI stages the APK, verifies the public download endpoint, then calls
-  // /release/promote.
+  // Publish the verified artifact metadata after the integrity checks above.
   if (publish) {
     const metadataKey = "releases/mobile/metadata.json";
     const metadataPayload = {
@@ -473,7 +470,7 @@ mobileVersionRoutes.post("/release/upload", async (context) => {
     ok: true,
     message: publish
       ? `APK v${versionCode} (${versionName}) successfully verified and published to R2`
-      : `APK v${versionCode} (${versionName}) uploaded to R2 and awaiting publication verification`,
+      : `APK v${versionCode} (${versionName}) uploaded to R2`,
     downloadUrl: `${baseOrigin}/api/mobile/download`,
     versionedUrl: `${baseOrigin}/api/mobile/download/${versionCode}`,
     metadataUrl: `${baseOrigin}/api/mobile/metadata`,
@@ -575,11 +572,6 @@ export interface PromoteMobileReleaseInput {
   checksum?: string;
   certFingerprint?: string;
   releaseNotes?: string;
-  approvalCommit?: string;
-  approvalEnvironment?: string;
-  approvalChecksum?: string;
-  approvalId?: string;
-  approvalToken?: string;
   enforceMinimumVersion?: boolean;
   minVersionCode?: number | string;
 }
@@ -632,7 +624,7 @@ export async function promoteStagedMobileRelease(
   if (!uploaded) throw new ApiError(409, "RELEASE_NOT_UPLOADED", "The APK must be uploaded before publication");
 
   const stagingObject = await env.DOCUMENTS.get(`releases/mobile/staging-v${versionCode}.json`);
-  if (!stagingObject) throw new ApiError(403, "RELEASE_APPROVAL_REQUIRED", "This staged APK has no approval manifest");
+  if (!stagingObject) throw new ApiError(409, "RELEASE_NOT_STAGED", "The verified APK staging manifest is missing");
   let staging: {
     packageId: string;
     versionCode: number;
@@ -643,26 +635,17 @@ export async function promoteStagedMobileRelease(
     certFingerprint?: string;
     releaseNotes?: string;
   };
-  try { staging = JSON.parse(await stagingObject.text()); } catch { throw new ApiError(409, "INVALID_STAGING_MANIFEST", "The staged APK approval manifest is invalid"); }
+  try { staging = JSON.parse(await stagingObject.text()); } catch { throw new ApiError(409, "INVALID_STAGING_MANIFEST", "The staged APK manifest is invalid"); }
   const expectedEnvironment = env.ENVIRONMENT === "production" ? "production" : "preview";
-  if (staging.releaseEnvironment !== expectedEnvironment || body.approvalEnvironment !== expectedEnvironment ||
-      body.approvalCommit?.toLowerCase() !== staging.sourceCommit.toLowerCase() ||
-      body.approvalChecksum !== staging.checksum && body.approvalChecksum?.toLowerCase() !== staging.checksum.toLowerCase() ||
+  if (staging.releaseEnvironment !== expectedEnvironment ||
       staging.versionCode !== versionCode || staging.versionName !== versionName || staging.packageId !== expectedPkg ||
-      !body.approvalId || !body.approvalToken) {
-    throw new ApiError(403, "RELEASE_APPROVAL_MISMATCH", "The approval does not match the staged APK, source commit, or environment");
+      (body.checksum && body.checksum.toLowerCase() !== staging.checksum.toLowerCase())) {
+    throw new ApiError(422, "RELEASE_METADATA_MISMATCH", "Release metadata does not match the verified APK");
   }
 
   if (!(await matchesArtifactChecksum(await uploaded.arrayBuffer(), staging.checksum))) {
-    throw new ApiError(409, "RELEASE_ARTIFACT_CHANGED", "The staged APK bytes no longer match the approved checksum");
+    throw new ApiError(409, "RELEASE_ARTIFACT_CHANGED", "The staged APK bytes no longer match the verified checksum");
   }
-
-  const reservationId = randomToken(24);
-  await reserveMobileReleaseApproval(env, {
-    id: body.approvalId,
-    tokenHash: await sha256(body.approvalToken),
-    reservationId,
-  });
 
   const metadataPayload = {
     packageId: body.packageId || expectedPkg,
@@ -678,9 +661,7 @@ export async function promoteStagedMobileRelease(
     await env.DOCUMENTS.put("releases/mobile/metadata.json", JSON.stringify(metadataPayload, null, 2), {
       httpMetadata: { contentType: "application/json" },
     });
-    await completeMobileReleaseApproval(env, { id: body.approvalId, reservationId });
   } catch (error) {
-    await releaseMobileReleaseApproval(env, { id: body.approvalId, reservationId }).catch(() => undefined);
     throw error;
   }
   return {
@@ -696,19 +677,16 @@ export async function promoteStagedMobileRelease(
 
 /**
  * 6. POST /api/mobile/release/promote
- * Promotes an already uploaded APK only after its public download endpoint
- * has been verified. Promotion is monotonic and preserves the existing
- * minimum-version policy unless explicitly raised.
+ * Publishes an already verified APK. Promotion is monotonic and preserves the
+ * existing minimum-version policy unless explicitly raised.
  */
 mobileVersionRoutes.post("/release/promote", async (context) => {
   const env = context.env;
-  // Promotion is a separate control plane. The staging credential must not be
-  // able to publish a release even when paired with malformed inputs.
-  const expectedSecret = env.RELEASE_CONTROL_SECRET;
+  const expectedSecret = env.MOBILE_RELEASE_UPLOAD_SECRET;
   const authHeader = context.req.header("Authorization");
   const providedToken = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
   if (!expectedSecret || !providedToken || !timingSafeEqualStr(providedToken, expectedSecret)) {
-    throw new ApiError(401, "UNAUTHORIZED", "Invalid or missing release control authorization secret");
+    throw new ApiError(401, "UNAUTHORIZED", "Invalid or missing mobile release authorization secret");
   }
 
   const body = await context.req.json<PromoteMobileReleaseInput>();

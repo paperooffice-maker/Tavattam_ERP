@@ -54,12 +54,6 @@ export const superAdminLoginSchema = z.strictObject({
   password: z.string().min(1).max(128),
 });
 
-export const demoQuickLoginRoleSchema = z.enum(["SUPER_ADMIN", "OWNER", "ADMIN", "EMPLOYEE", "CLIENT"]);
-export const demoQuickLoginSchema = z.strictObject({
-  userId: z.string().trim().min(1).max(128),
-  role: demoQuickLoginRoleSchema,
-});
-
 export const bootstrapLoginSchema = z.object({
   email: z.string().trim().email().max(254),
   password: passwordSchema,

@@ -4,6 +4,7 @@ import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { erpModuleIds, getDefaultModulesForRole, isModuleAllowedForPlan, type ErpModuleId } from "@tavattam/shared";
 import { ApiError } from "../lib/http";
+import { activeReset } from "../services/erp-reset.service";
 import { sha256 } from "../lib/crypto";
 import { writeSecurityAudit } from "../lib/security-audit";
 import { getPermissionsForUser, hasPermission, isAdministrativeRole, permissions, type Permission } from "../lib/permissions";
@@ -239,7 +240,7 @@ export const requireAuth = createMiddleware<AppBindings>(async (context, next) =
   context.set("user", user);
   context.set("sessionId", sessionId);
   context.set("csrfToken", csrfToken);
-  if (touchDue) {
+  if (touchDue && !await activeReset(context.env)) {
     const idleMinutes = Math.min(Math.max(Number(context.env.SESSION_IDLE_MINUTES) || 60, 5), 1_440);
     await context.env.DB.prepare("UPDATE sessions SET last_seen_at=CURRENT_TIMESTAMP, idle_expires_at=datetime('now', ?) WHERE id=? AND last_seen_at < datetime('now', '-5 minutes')")
       .bind(`+${idleMinutes} minutes`, sessionId).run();

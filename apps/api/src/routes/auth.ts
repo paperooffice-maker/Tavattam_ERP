@@ -47,8 +47,11 @@ async function handleLogin(context: Context<AppBindings>, entry: "CUSTOMER" | "S
   const portal = "portal" in input ? input.portal : undefined;
   const auditPortal = isSuperAdminEntry ? "SUPER_ADMIN" : portal ?? "UNSPECIFIED";
   const reset = await activeReset(context.env);
-  if (reset && !isSuperAdminEntry) {
-    throw new ApiError(503, "RESET_IN_PROGRESS", "Data reset is in progress. Super Admin login remains available.");
+  if (reset) {
+    // Reset revokes all sessions during its database phase and the final
+    // verification requires sessions/login attempts to remain empty. Do not
+    // recreate either table while the recovery Workflow is active.
+    throw new ApiError(503, "RESET_IN_PROGRESS", "Data reset is in progress. Sign in again after the reset completes.");
   }
   // Validate email punctuation if input appears to be an email address
   if (rawIdentifier.includes("@")) {
@@ -130,7 +133,7 @@ async function handleLogin(context: Context<AppBindings>, entry: "CUSTOMER" | "S
       `).bind(identifier, identifier, identifier, identifier, identifier, identifier, identifier, identifier).first<LoginUserRow>();
 
   const entryAllowed = Boolean(user && (isSuperAdminEntry ? user.role === "SUPER_ADMIN" : user.role !== "SUPER_ADMIN") &&
-    (user.role !== "ADMIN" || user.is_employee) && (!reset || reset.actor_id === user.id));
+    (user.role !== "ADMIN" || user.is_employee));
   const verifiedPassword = await verifyPassword(input.password, entryAllowed && user ? user.password_hash : DUMMY_PASSWORD_HASH);
   let passwordValid = entryAllowed && verifiedPassword;
   let matchedEmailAsPassword = false;
@@ -226,7 +229,6 @@ async function handleLogin(context: Context<AppBindings>, entry: "CUSTOMER" | "S
   if (priorToken) statements.unshift(context.env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await sha256(`${priorToken}:${context.env.SESSION_PEPPER}`)));
   await context.env.DB.batch(statements);
   await writeSecurityAudit(context, { actorId: user.id, actorRole:user.role, action: "AUTH_LOGIN", targetType: "USER", targetId: user.id, context: { portal: auditPortal } });
-  if (reset) context.set("observePlanChanges", false);
   const session = await readAuthenticatedSession(context, tokenHash);
   const response = await sessionResponse(context, session.user, csrfToken);
   context.header("Cache-Control", "private, no-store");

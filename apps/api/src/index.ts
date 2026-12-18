@@ -114,9 +114,9 @@ app.get("/api/health", async (context) => {
 });
 app.use("/api/*", async (context, next) => {
   const path = context.req.path;
-  if (path === "/api/health") return next();
-  // Authentication remains reachable while a reset is in progress so the
-  // Super Admin can establish a session and monitor recovery.
+  // Reset status/control requests remain reachable while a reset is active so
+  // the existing Super Admin session can monitor recovery until the database
+  // phase revokes sessions. Operational routes are blocked before routing.
   const recoveryLogin = ["/api/auth/me", "/api/auth/login", "/api/auth/super-admin/login"].includes(path);
   if (recoveryLogin) return next();
   // Reset control/status calls are the recovery plane. They must remain
@@ -124,6 +124,9 @@ app.use("/api/*", async (context, next) => {
   // fail safely; they do not enter the operational request lease below.
   const resetRequest = path === "/api/admin/reset-data" || path.startsWith("/api/admin/reset-data/");
   if (resetRequest) return next();
+  if (await activeReset(context.env)) {
+    throw new ApiError(503, "RESET_IN_PROGRESS", "Data reset is in progress. Workspace operations are temporarily unavailable.");
+  }
   return next();
 });
 app.use("/api/*", async (context, next) => {
@@ -140,15 +143,6 @@ app.route("/api/mobile/employee-tracking", mobileEmployeeTrackingRoutes);
 app.route("/api/auth", authRoutes);
 app.use("/api/*", requireAuth);
 app.use("/api/*", requirePasswordChanged);
-app.use("/api/*", async (context, next) => {
-  const path = context.req.path;
-  const recoveryLogin = ["/api/auth/me", "/api/auth/login", "/api/auth/super-admin/login"].includes(path);
-  const resetRequest = path === "/api/admin/reset-data" || path.startsWith("/api/admin/reset-data/");
-  if (!recoveryLogin && !resetRequest && await activeReset(context.env)) {
-    throw new ApiError(503, "RESET_IN_PROGRESS", "Data reset is in progress. Workspace operations are temporarily unavailable.");
-  }
-  return next();
-});
 app.use("/api/*", requireCsrf);
 app.use("/api/*", enforceClientVersion);
 app.use("/api/*", async (context, next) => {
@@ -677,6 +671,10 @@ export default Object.assign(app, {
     }));
     context.waitUntil((async () => {
       try {
+        // The reset Workflow is the only permitted work while a reset is
+        // active. Scheduled payroll, attendance, leave and tracking jobs can
+        // otherwise repopulate resettable tables between deletion and verify.
+        if (await activeReset(env)) return;
         const plan = await getEffectivePlan(env);
         if (plan.valid && plan.features.includes("employee_attendance_automation")) {
           await processDueLeavePolicyChanges(env.DB, getKolkataTodayIso()).catch((error) => {

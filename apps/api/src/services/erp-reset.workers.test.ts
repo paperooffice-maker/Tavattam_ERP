@@ -8,6 +8,8 @@ import type { AppBindings, Env } from "../types";
 import { PLAN_TOKENS } from "./plan-validator.service";
 import { activeReset, advanceReset, startReset } from "./erp-reset.service";
 import { RESET_DEFAULT_TABLES, VERIFIED_OPERATIONAL_TABLES } from "./erp-reset-registry";
+import api from "../index";
+import { sha256 } from "../lib/crypto";
 
 const bindings = env as unknown as Env & { RESET_FIXTURE_MIGRATIONS: D1Migration[] };
 const db = bindings.DB;
@@ -166,5 +168,37 @@ describe("Safe ERP reset without reset-specific backup", () => {
     expect(await db.prepare("SELECT COUNT(*) AS count FROM activity_logs").first("count")).toBe(0);
     expect(await db.prepare("SELECT COUNT(*) AS count FROM erp_plan_change_jobs").first("count")).toBe(0);
     expect((await db.prepare("PRAGMA foreign_key_check").all()).results).toEqual([]);
+  }, 30_000);
+
+  it("blocks concurrent authenticated, polling and scheduled writers during reset", async () => {
+    const started = await startReset(context, "super", crypto.randomUUID());
+    const sessionToken = "reset-status-session";
+    await db.prepare(`INSERT INTO sessions
+      (id,user_id,token_hash,csrf_token,expires_at,idle_expires_at,last_seen_at)
+      VALUES ('reset-status-session','super',?,?,datetime('now','+1 hour'),datetime('now','+1 hour'),CURRENT_TIMESTAMP)`)
+      .bind(await sha256(`${sessionToken}:${bindings.SESSION_PEPPER}`), "csrf").run();
+
+    const blocked = await api.fetch(new Request("https://reset.test/api/expense-types"), bindings);
+    expect(blocked.status).toBe(503);
+    const login = await api.fetch(new Request("https://reset.test/api/auth/super-admin/login", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "super@example.invalid", password }),
+    }), bindings);
+    expect(login.status).toBe(503);
+    const status = await api.fetch(new Request("https://reset.test/api/admin/reset-data/active", {
+      headers: { Cookie: `tavattam_session=${sessionToken}` },
+    }), bindings);
+    expect(status.status).toBe(200);
+
+    const scheduledTasks: Promise<unknown>[] = [];
+    api.scheduled({} as ScheduledController, bindings, { waitUntil(task: Promise<unknown>) { scheduledTasks.push(task); } } as unknown as ExecutionContext);
+    await Promise.all(scheduledTasks);
+    expect(await db.prepare("SELECT COUNT(*) AS count FROM employee_salary_plan_transitions").first("count")).toBe(0);
+    expect(await db.prepare("SELECT COUNT(*) AS count FROM login_attempts").first("count")).toBe(0);
+    expect(await db.prepare("SELECT COUNT(*) AS count FROM sessions").first("count")).toBe(1);
+
+    await db.prepare("UPDATE erp_reset_jobs SET phase='FAILED',checkpoint=? WHERE id=?")
+      .bind(JSON.stringify({ reason: "concurrency fixture complete" }), started.id).run();
+    await db.prepare("DELETE FROM sessions WHERE id='reset-status-session'").run();
   }, 30_000);
 });

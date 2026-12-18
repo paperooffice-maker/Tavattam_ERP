@@ -131,6 +131,9 @@ export function DataManagementSection() {
       {availability?.configured === false && <ErrorNotice message="Safe Reset Data requires migration 0112." />}
       {active && !reset && <p className="text-sm text-amber-800" role="status">Another Super Admin is running the reset.</p>}
       {reset?.reason && <ErrorNotice message={reset.reason} />}
+      {reset?.phase === "FAILED" && <p className="text-sm text-amber-800" role="status">
+        Reset stopped safely. Review the error above, then confirm Reset Data to retry.
+      </p>}
       {error && !open && <ErrorNotice message={error} />}
       {reset && reset.phase !== "FAILED" && <ol className="grid gap-2 sm:grid-cols-2" aria-label="Reset progress">
         {resetSteps.map((label, index) => <li key={label} aria-current={index === step ? "step" : undefined}

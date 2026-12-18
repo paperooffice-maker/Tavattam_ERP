@@ -3,7 +3,7 @@
     "name": "G2C Tavattam",
     "slug": "tavattam-tracking",
     "scheme": "tavattamtracking",
-    "version": "1.2.6",
+    "version": "1.2.7",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -17,7 +17,7 @@
     },
     "updates": {
       "url": "https://u.expo.dev/e5919f27-a970-4f0d-9f09-616d4b57e974",
-      "checkAutomatically": "ALWAYS"
+      "checkAutomatically": "ON_LOAD"
     },
     "ios": {
       "supportsTablet": false,
@@ -31,7 +31,7 @@
     },
     "android": {
       "package": "com.tavattam.erp.tracking",
-      "versionCode": 9,
+      "versionCode": 14,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#FFFFFF"

@@ -348,7 +348,7 @@ describe("Native Bridge Security & Origin Validation", () => {
       expect(DEV_WEB_URL).toBe(
         "https://tavattam-erp-dev.paperoffice.workers.dev"
       );
-      expect(PROD_WEB_URL).toBe("https://tavattam-erp.paperoffice.workers.dev");
+      expect(PROD_WEB_URL).toBe("https://erp.tavattam.com");
     });
   });
 });

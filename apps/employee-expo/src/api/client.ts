@@ -3,10 +3,10 @@ import * as Updates from "expo-updates";
 import { clearAuthSession, getAuthSession, saveAuthSession } from "../storage/secureStore";
 
 export const DEV_API_URL = "https://tavattam-erp-api-dev.paperoffice.workers.dev/api";
-export const PROD_API_URL = "https://tavattam-erp-api.paperoffice.workers.dev/api";
+export const PROD_API_URL = "https://erp.tavattam.com/api";
 
 export const DEV_WEB_URL = "https://tavattam-erp-dev.paperoffice.workers.dev";
-export const PROD_WEB_URL = "https://tavattam-erp.paperoffice.workers.dev";
+export const PROD_WEB_URL = "https://erp.tavattam.com";
 
 export function getBaseWebUrl(): string {
   // 1. Explicit environment variable set at build/bundle time

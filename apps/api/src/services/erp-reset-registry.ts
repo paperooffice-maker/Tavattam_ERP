@@ -2,9 +2,9 @@
 // row-level cleanup in the reset service, including user security audit references.
 export const VERIFIED_SYSTEM_TABLES = new Set([
   "Plan",
-  "erp_plan_change_jobs",
   "activity_logs",
   "d1_migrations",
+  "erp_plan_change_jobs",
   "erp_reset_jobs",
   "erp_restore_guard",
   "login_attempts",
@@ -172,7 +172,38 @@ export const VERIFIED_OPERATIONAL_TABLES = new Set([
 
 export const VERIFIED_INTERNAL_TABLES = new Set(["_cf_KV", "_cf_METADATA"]);
 
+// These tables are never part of the destructive reset set.  `users` is a
+// mixed table and is handled separately by the reset service so that only the
+// initiating Super Admin survives.  Plan data and the reset/migration
+// bookkeeping are intentionally preserved. Historical plan-change jobs are
+// resettable metadata and are handled as a separate safe infrastructure set.
+export const PROTECTED_RESET_TABLES = new Set([
+  "Plan",
+  "d1_migrations",
+  "erp_reset_jobs",
+  "erp_restore_guard",
+  "security_audit_logs",
+  "users",
+  ...VERIFIED_INTERNAL_TABLES,
+]);
+
+// ERP-prefixed application state is normally treated as infrastructure and
+// rejected until classified. This job table is deliberately resettable: its
+// historical rows do not define the active plan and are safe to clear after
+// active plan changes have been excluded.
+export const RESETTABLE_INFRASTRUCTURE_TABLES = new Set(["erp_plan_change_jobs"]);
+
+export function getResettableSchemaTables(tables: Iterable<string>) {
+  return [...tables].filter(table => !PROTECTED_RESET_TABLES.has(table) &&
+    !table.startsWith("sqlite_"));
+}
+
 export function getUnclassifiedSchemaTables(tables: Iterable<string>) {
-  return [...tables].filter(table => !table.startsWith("sqlite_") && !VERIFIED_INTERNAL_TABLES.has(table) &&
-    !VERIFIED_SYSTEM_TABLES.has(table) && !VERIFIED_OPERATIONAL_TABLES.has(table) && !RESET_DEFAULT_TABLES.has(table));
+  // Unknown application tables are resettable by default.  Names reserved
+  // for SQLite, Cloudflare internals, or ERP infrastructure remain fail-closed
+  // until explicitly classified so metadata can never be deleted accidentally.
+  return [...tables].filter(table =>
+    (table.startsWith("_") && !VERIFIED_INTERNAL_TABLES.has(table)) ||
+    (table.startsWith("erp_") && !PROTECTED_RESET_TABLES.has(table) &&
+      !RESETTABLE_INFRASTRUCTURE_TABLES.has(table)));
 }

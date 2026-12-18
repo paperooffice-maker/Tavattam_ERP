@@ -52,6 +52,7 @@ import { cleanupEmployeeTracking } from "./services/employee-tracking.service";
 import type { AppBindings } from "./types";
 import { finishRequestPerformance, getRequestPerformance, instrumentDatabase, measurePerformancePhase, startRequestPerformance } from "./lib/performance-instrumentation";
 import { ErpResetWorkflow, ensureActiveResetWorkflow } from "./services/erp-reset-orchestrator";
+import { activeReset } from "./services/erp-reset.service";
 import { z, ZodError } from "zod";
 // Test
 const app = new Hono<AppBindings>();
@@ -139,6 +140,15 @@ app.route("/api/mobile/employee-tracking", mobileEmployeeTrackingRoutes);
 app.route("/api/auth", authRoutes);
 app.use("/api/*", requireAuth);
 app.use("/api/*", requirePasswordChanged);
+app.use("/api/*", async (context, next) => {
+  const path = context.req.path;
+  const recoveryLogin = ["/api/auth/me", "/api/auth/login", "/api/auth/super-admin/login"].includes(path);
+  const resetRequest = path === "/api/admin/reset-data" || path.startsWith("/api/admin/reset-data/");
+  if (!recoveryLogin && !resetRequest && await activeReset(context.env)) {
+    throw new ApiError(503, "RESET_IN_PROGRESS", "Data reset is in progress. Workspace operations are temporarily unavailable.");
+  }
+  return next();
+});
 app.use("/api/*", requireCsrf);
 app.use("/api/*", enforceClientVersion);
 app.use("/api/*", async (context, next) => {

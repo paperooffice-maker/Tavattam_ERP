@@ -46,6 +46,10 @@ function app(role: AppBindings["Variables"]["user"]["role"], environment = "deve
 
 async function fixture() {
   await applyD1Migrations(db, bindings.RESET_FIXTURE_MIGRATIONS);
+  await db.batch([
+    db.prepare("CREATE TABLE IF NOT EXISTS future_operational_records (id TEXT PRIMARY KEY, value TEXT NOT NULL)"),
+    db.prepare("INSERT OR REPLACE INTO future_operational_records (id,value) VALUES ('future','must be reset')"),
+  ]);
   const hashed = await hashPassword(password);
   await db.batch([
     db.prepare(`INSERT INTO users (id,email,password_hash,role,display_name,must_change_password) VALUES
@@ -55,6 +59,9 @@ async function fixture() {
       ('employee','employee@example.invalid',?,'EMPLOYEE','Employee',0),
       ('client','client@example.invalid',?,'CLIENT','Client',0)`).bind(hashed, hashed, hashed, hashed, hashed),
     db.prepare('INSERT INTO "Plan"(plan_token) VALUES (?)').bind(PLAN_TOKENS.BUSINESS),
+    db.prepare(`INSERT INTO erp_plan_change_jobs
+      (id,actor_id,password_version,previous_plan,requested_plan,reason,phase,expires_at)
+      VALUES ('historical-plan-change','super',1,'STANDARD','BUSINESS','fixture','COMPLETE',0)`),
     db.prepare(`INSERT INTO employees (id,employee_code,user_id,full_name,email,contact_number,designation,joining_date)
       VALUES ('employee-admin','EMP-ADM','admin','Admin','admin@example.invalid','9000000005','Manager','2026-01-01')`),
     db.prepare("INSERT INTO departments(id,name,code) VALUES ('fixture','Custom','CUSTOM')"),
@@ -121,6 +128,13 @@ describe("Safe ERP reset without reset-specific backup", () => {
     expect((await advanceReset(context, started.id, "super")).phase).toBe("DATABASE");
     await db.prepare("UPDATE erp_reset_jobs SET phase='FAILED',checkpoint=? WHERE id=?")
       .bind(JSON.stringify({ reason: "fixture complete" }), started.id).run();
+
+    await db.prepare(`INSERT INTO erp_plan_change_jobs
+      (id,actor_id,password_version,previous_plan,requested_plan,reason,phase,expires_at)
+      VALUES ('active-plan-change','super',1,'STANDARD','BUSINESS','active fixture','DRAINING',?)`)
+      .bind(Date.now() + 60_000).run();
+    await expect(startReset(context, "super", crypto.randomUUID())).rejects.toMatchObject({ code: "ERP_PLAN_CHANGE_IN_PROGRESS" });
+    await db.prepare("DELETE FROM erp_plan_change_jobs WHERE id='active-plan-change'").run();
   });
 
   it("executes all reset stages and preserves only release artifacts and the initiating Super Admin", async () => {
@@ -141,10 +155,16 @@ describe("Safe ERP reset without reset-specific backup", () => {
       { id: "super", role: "SUPER_ADMIN" },
     ] });
     expect(await db.prepare("SELECT COUNT(*) AS count FROM ledger_entries").first("count")).toBe(0);
+    expect(await db.prepare("SELECT COUNT(*) AS count FROM departments").first("count")).toBe(0);
+    expect(await db.prepare("SELECT COUNT(*) AS count FROM project_types").first("count")).toBe(0);
+    expect(await db.prepare("SELECT COUNT(*) AS count FROM employee_salary_plan_transitions").first("count")).toBe(0);
+    expect(await db.prepare("SELECT COUNT(*) AS count FROM future_operational_records").first("count")).toBe(0);
     const afterCounts = await businessCounts();
     expect(Object.values(afterCounts).every(count => count === 0)).toBe(true);
     console.info(`[reset-test] business counts before=${JSON.stringify(beforeCounts)} after=${JSON.stringify(afterCounts)} restart=${JSON.stringify(await businessCounts())}`);
-    expect(await db.prepare("SELECT 1 FROM security_audit_logs WHERE id='history'").first()).toBeNull();
+    expect(await db.prepare("SELECT actor_id FROM security_audit_logs WHERE id='history'").first("actor_id")).toBeNull();
+    expect(await db.prepare("SELECT COUNT(*) AS count FROM activity_logs").first("count")).toBe(0);
+    expect(await db.prepare("SELECT COUNT(*) AS count FROM erp_plan_change_jobs").first("count")).toBe(0);
     expect((await db.prepare("PRAGMA foreign_key_check").all()).results).toEqual([]);
   }, 30_000);
 });

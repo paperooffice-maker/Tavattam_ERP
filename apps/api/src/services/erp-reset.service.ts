@@ -5,7 +5,7 @@ import type { Env } from "../types";
 import type { AuthUser } from "../types";
 import { isOperationalDocument } from "./erp-document-storage";
 import { hasResetSchema } from "./system-integrity.service";
-import { getUnclassifiedSchemaTables, RESET_DEFAULT_TABLES, VERIFIED_OPERATIONAL_TABLES } from "./erp-reset-registry";
+import { getResettableSchemaTables, getUnclassifiedSchemaTables } from "./erp-reset-registry";
 
 export type Job = { id: string; actor_id: string; phase: ErpResetPhase; checkpoint: string };
 export type ResetWorkflowState = ErpResetRecord;
@@ -22,10 +22,9 @@ async function schema(db: D1Database) {
     WHERE type IN ('table','trigger') AND sql IS NOT NULL ORDER BY type,name`).all<SchemaObject>();
   const tables = result.results.filter(row => row.type === "table").map(row => row.name);
   const unclassified = getUnclassifiedSchemaTables(tables);
-  const missingDefaults = [...RESET_DEFAULT_TABLES].filter(table => !tables.includes(table));
-  if (unclassified.length || missingDefaults.length) {
+  if (unclassified.length) {
     throw new ApiError(409, "SCHEMA_MISMATCH", "The database schema does not match the reset registry. Update the application and migrations before retrying.",
-      { unclassified, missingDefaults });
+      { unclassified });
   }
   return { tables, triggers: result.results.filter(row => row.type === "trigger") };
 }
@@ -85,6 +84,9 @@ export async function startReset(context: ResetAuditContext, actorId: string, re
   if (await db.prepare("SELECT 1 FROM erp_owner_unclassified_admins LIMIT 1").first()) {
     throw new ApiError(409, "UNCLASSIFIED_ADMIN_ACCOUNTS", "Review standalone Admin accounts before resetting. Their intended role could not be determined.");
   }
+  if (await db.prepare("SELECT 1 FROM erp_plan_change_jobs WHERE phase='DRAINING' AND expires_at>unixepoch()*1000 LIMIT 1").first()) {
+    throw new ApiError(409, "ERP_PLAN_CHANGE_IN_PROGRESS", "A plan change is active. Complete or cancel it before resetting ERP data.");
+  }
   const drainStartedAt = Date.now();
   const job: Job = { id: crypto.randomUUID(), actor_id: actorId, phase: "DRAINING", checkpoint: JSON.stringify({ drainStartedAt }) };
   try {
@@ -120,7 +122,7 @@ async function resetDatabase(context: ResetAuditContext, job: Job, lease: string
   const { DB: db } = context.env;
   const checkpoint = JSON.parse(job.checkpoint) as Checkpoint;
   const { tables, triggers } = await schema(db);
-  const clear = tables.filter(table => VERIFIED_OPERATIONAL_TABLES.has(table) || RESET_DEFAULT_TABLES.has(table));
+  const clear = getResettableSchemaTables(tables);
   const changedTables = new Set([...clear, "users", "security_audit_logs", "activity_logs", "user_module_permissions", "sessions"]);
   // Suspend application triggers inside this single transaction only, as in restore.
   // This includes immutable ledger guards and derived-record writers. A rollback restores them.
@@ -132,7 +134,6 @@ async function resetDatabase(context: ResetAuditContext, job: Job, lease: string
       )
       THEN 1 ELSE 0 END`).bind(job.id, lease),
     ...guards.map(trigger => db.prepare(`DROP TRIGGER ${quote(trigger.name)}`)),
-    db.prepare("DELETE FROM activity_logs"),
     db.prepare(`UPDATE security_audit_logs SET context_json=json_set(
       CASE WHEN json_valid(context_json) THEN
         CASE WHEN json_type(context_json)='object' THEN context_json ELSE json_object('preResetContext',context_json) END
@@ -146,7 +147,6 @@ async function resetDatabase(context: ResetAuditContext, job: Job, lease: string
       bank_ifsc_code=NULL,bank_branch_name=NULL WHERE id=?`).bind(job.actor_id),
     ...clear.map(table => db.prepare(`DELETE FROM ${quote(table)}`)),
     db.prepare("DELETE FROM system_settings"),
-    db.prepare("DELETE FROM security_audit_logs WHERE target_type <> 'ERP_RESET' OR target_id <> ?").bind(job.id),
     db.prepare("DELETE FROM users WHERE id <> ?").bind(job.actor_id),
     ...guards.map(trigger => db.prepare(trigger.sql)),
     db.prepare("INSERT INTO erp_restore_guard(id) SELECT 0 WHERE EXISTS (SELECT 1 FROM pragma_foreign_key_check)"),
@@ -193,7 +193,7 @@ async function verifyReset(context: ResetAuditContext, job: Job, lease: string, 
     return;
   }
   const { tables } = await schema(db);
-  const emptyTables = tables.filter(table => VERIFIED_OPERATIONAL_TABLES.has(table) || RESET_DEFAULT_TABLES.has(table));
+  const emptyTables = getResettableSchemaTables(tables);
   const checkNames = [...emptyTables, "super-admin", "foreign-keys", "quick-check", "Plan"];
   const results = await db.batch<{ ok: number }>([
     ...emptyTables.map(table =>
@@ -255,7 +255,12 @@ export async function advanceReset(context: ResetAuditContext, id: string, actor
     if (current.phase !== job.phase) return resetState(env, current);
     const code = error instanceof ApiError ? error.code : "RESET_STEP_INTERRUPTED";
     const reason = error instanceof ApiError ? error.message : "The reset step was interrupted. Resume to retry from the last checkpoint.";
-    const abort = job.phase === "DATABASE" && ["SCHEMA_MISMATCH"].includes(code);
+    // Schema/verification failures are terminal for this workflow instance,
+    // but the persisted checkpoint remains available to a fresh, explicitly
+    // confirmed retry.  Leaving these states active made the UI show an
+    // endless "Reset in progress" state after a deterministic verification
+    // failure.
+    const abort = code === "SCHEMA_MISMATCH" || code === "RESET_VERIFICATION_FAILED";
     // Keep retryable interruptions in the checkpoint so the Workflow can resume
     // the same idempotent stage without replaying completed work.
     await env.DB.batch([

@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  getUnclassifiedSchemaTables, RESET_DEFAULT_TABLES, VERIFIED_INTERNAL_TABLES, VERIFIED_OPERATIONAL_TABLES, VERIFIED_SYSTEM_TABLES,
+  getResettableSchemaTables, getUnclassifiedSchemaTables, RESET_DEFAULT_TABLES, VERIFIED_INTERNAL_TABLES, VERIFIED_OPERATIONAL_TABLES, VERIFIED_SYSTEM_TABLES,
 } from "../services/erp-reset-registry";
 
 describe("ERP reset schema registry", () => {
@@ -31,5 +31,11 @@ describe("ERP reset schema registry", () => {
   it("fails closed on unknown names, including names that resemble system and recovery tables", () => {
     expect(getUnclassifiedSchemaTables(["_cf_KV", "erp_restore_jobs", "erp_backup_lifecycle_settings", "erp_reset_jobs",
       "_unknown_table", "erp_reset_unknown", "_cf_unknown"])).toEqual(["erp_restore_jobs", "erp_backup_lifecycle_settings", "_unknown_table", "erp_reset_unknown", "_cf_unknown"]);
+  });
+
+  it("includes future application tables by default while protecting plan and metadata tables", () => {
+    const tables = ["future_attendance_events", "Plan", "users", "d1_migrations", "erp_reset_jobs", "_cf_KV", "sqlite_sequence"];
+    expect(getResettableSchemaTables(tables)).toEqual(["future_attendance_events"]);
+    expect(getUnclassifiedSchemaTables(tables)).toEqual([]);
   });
 });

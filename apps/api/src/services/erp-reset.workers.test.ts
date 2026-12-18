@@ -141,6 +141,10 @@ describe("Safe ERP reset without reset-specific backup", () => {
 
   it("executes all reset stages and preserves only release artifacts and the initiating Super Admin", async () => {
     const beforeCounts = await businessCounts();
+    const boqTemplatesBefore = Number(await db.prepare("SELECT COUNT(*) AS count FROM boq_templates").first("count"));
+    const boqTemplateItemsBefore = Number(await db.prepare("SELECT COUNT(*) AS count FROM boq_template_items").first("count"));
+    expect(boqTemplatesBefore).toBeGreaterThan(0);
+    expect(boqTemplateItemsBefore).toBeGreaterThan(0);
     const started = await startReset(context, "super", crypto.randomUUID());
     expect((await advanceReset(context, started.id, "super")).phase).toBe("DATABASE");
     const database = await advanceReset(context, started.id, "super");
@@ -167,6 +171,8 @@ describe("Safe ERP reset without reset-specific backup", () => {
     expect(await db.prepare("SELECT actor_id FROM security_audit_logs WHERE id='history'").first("actor_id")).toBeNull();
     expect(await db.prepare("SELECT COUNT(*) AS count FROM activity_logs").first("count")).toBe(0);
     expect(await db.prepare("SELECT COUNT(*) AS count FROM erp_plan_change_jobs").first("count")).toBe(0);
+    expect(Number(await db.prepare("SELECT COUNT(*) AS count FROM boq_templates").first("count"))).toBe(boqTemplatesBefore);
+    expect(Number(await db.prepare("SELECT COUNT(*) AS count FROM boq_template_items").first("count"))).toBe(boqTemplateItemsBefore);
     expect((await db.prepare("PRAGMA foreign_key_check").all()).results).toEqual([]);
   }, 30_000);
 

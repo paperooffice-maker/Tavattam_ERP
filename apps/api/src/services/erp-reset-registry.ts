@@ -3,6 +3,8 @@
 export const VERIFIED_SYSTEM_TABLES = new Set([
   "Plan",
   "activity_logs",
+  "boq_template_items",
+  "boq_templates",
   "d1_migrations",
   "erp_plan_change_jobs",
   "erp_reset_jobs",
@@ -17,8 +19,6 @@ export const VERIFIED_SYSTEM_TABLES = new Set([
 export const RESET_DEFAULT_TABLES = new Set([
   "attendance_settings",
   "automated_attendance_no_show_cursor",
-  "boq_template_items",
-  "boq_templates",
   "employee_tracking_settings",
   "employee_salary_plan_transitions",
   "expense_types",
@@ -174,11 +174,14 @@ export const VERIFIED_INTERNAL_TABLES = new Set(["_cf_KV", "_cf_METADATA"]);
 
 // These tables are never part of the destructive reset set.  `users` is a
 // mixed table and is handled separately by the reset service so that only the
-// initiating Super Admin survives.  Plan data and the reset/migration
-// bookkeeping are intentionally preserved. Historical plan-change jobs are
-// resettable metadata and are handled as a separate safe infrastructure set.
+// initiating Super Admin survives.  Plan data, BOQ template catalog data, and
+// the reset/migration bookkeeping are intentionally preserved. Historical
+// plan-change jobs are resettable metadata and are handled as a separate safe
+// infrastructure set.
 export const PROTECTED_RESET_TABLES = new Set([
   "Plan",
+  "boq_template_items",
+  "boq_templates",
   "d1_migrations",
   "erp_reset_jobs",
   "erp_restore_guard",

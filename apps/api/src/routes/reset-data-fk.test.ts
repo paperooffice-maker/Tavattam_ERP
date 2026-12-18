@@ -33,8 +33,8 @@ describe("ERP reset schema registry", () => {
       "_unknown_table", "erp_reset_unknown", "_cf_unknown"])).toEqual(["erp_restore_jobs", "erp_backup_lifecycle_settings", "_unknown_table", "erp_reset_unknown", "_cf_unknown"]);
   });
 
-  it("includes future application tables by default while protecting plan and metadata tables", () => {
-    const tables = ["future_attendance_events", "Plan", "users", "d1_migrations", "erp_reset_jobs", "_cf_KV", "sqlite_sequence"];
+  it("includes future application tables by default while protecting plan, BOQ template, and metadata tables", () => {
+    const tables = ["future_attendance_events", "Plan", "boq_templates", "boq_template_items", "users", "d1_migrations", "erp_reset_jobs", "_cf_KV", "sqlite_sequence"];
     expect(getResettableSchemaTables(tables)).toEqual(["future_attendance_events"]);
     expect(getUnclassifiedSchemaTables(tables)).toEqual([]);
   });
